@@ -1,0 +1,7 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "ai.empatra/mcp-open-fast-websearch",
+  "title": "mcp-open-fast-websearch — open key-free web search (RU/EN, arXiv, docs)",
+  "description": "Fast free multi-engine web search MCP server in Rust (RU/EN first): hedged Bing/Brave/DuckDuckGo/SearXNG fan-out with dedupe and freshness intelligence, news RSS, Wikipedia, recursive docs search (MkDocs/Sphinx/mdBook/WordPress/MediaWiki + llms.txt/llms-full.txt/sitemap/crawl), Hugging Face, arXiv Atom API, Wayback Machine, and resilient read_page (direct → Wayback → Jina). No API keys.",
+  "version": "1.0.0"
+}

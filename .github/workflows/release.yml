@@ -1,0 +1,126 @@
+name: Release binaries
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and attach assets to (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-15
+          - target: x86_64-apple-darwin
+            os: macos-15-intel
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-22.04-arm
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build (default)
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Stage default binary
+        shell: bash
+        run: |
+          EXT=""
+          if [ "${{ runner.os }}" = "Windows" ]; then EXT=".exe"; fi
+          mkdir -p staging/default
+          cp "target/${{ matrix.target }}/release/mcp-open-fast-websearch${EXT}" staging/default/
+
+      - name: Build (full: rerank + vulkan + browser)
+        run: cargo build --release --locked --target ${{ matrix.target }} --features "rerank,vulkan,browser"
+
+      - name: Stage full binary
+        shell: bash
+        run: |
+          EXT=""
+          if [ "${{ runner.os }}" = "Windows" ]; then EXT=".exe"; fi
+          mkdir -p staging/full
+          cp "target/${{ matrix.target }}/release/mcp-open-fast-websearch${EXT}" staging/full/
+
+      - name: Package archives
+        shell: bash
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          TARGET="${{ matrix.target }}"
+          for variant in default full; do
+            SUFFIX=""
+            if [ "$variant" = "full" ]; then SUFFIX="-full"; fi
+            NAME="mcp-open-fast-websearch-v${VERSION}-${TARGET}${SUFFIX}"
+            rm -rf "dist/${NAME}"
+            mkdir -p "dist/${NAME}"
+            cp staging/${variant}/mcp-open-fast-websearch* "dist/${NAME}/"
+            cp README.md README.ru.md LICENSE "dist/${NAME}/"
+            if [ "${{ runner.os }}" = "Windows" ]; then
+              powershell -NoProfile -Command "Compress-Archive -Path 'dist/${NAME}' -DestinationPath 'dist/${NAME}.zip' -Force"
+            else
+              tar -czf "dist/${NAME}.tar.gz" -C dist "${NAME}"
+            fi
+            rm -rf "dist/${NAME}"
+          done
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: checksums and GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "mcp-open-fast-websearch $TAG" --generate-notes
+          fi
+          gh release upload "$TAG" dist/* --clobber

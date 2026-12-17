@@ -1,0 +1,34 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+  <id>https://arxiv.org/api/JKVmL88lxJ3xzQ4EOGBGHS3/cCQ</id>
+  <title>arXiv Query: search_query=all:transformer&amp;id_list=&amp;start=0&amp;max_results=1</title>
+  <updated>2026-12-17T09:59:44Z</updated>
+  <link href="https://arxiv.org/api/query?search_query=all:transformer&amp;start=0&amp;max_results=1&amp;id_list=" type="application/atom+xml"/>
+  <opensearch:itemsPerPage>1</opensearch:itemsPerPage>
+  <opensearch:totalResults>188798</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <entry>
+    <id>http://arxiv.org/abs/2201.00978v1</id>
+    <title>PyramidTNT: Improved Transformer-in-Transformer Baselines with Pyramid Architecture</title>
+    <updated>2022-01-04T04:56:57Z</updated>
+    <link href="https://arxiv.org/abs/2201.00978v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2201.00978v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Transformer networks have achieved great progress for computer vision tasks. Transformer-in-Transformer (TNT) architecture utilizes inner transformer and outer transformer to extract both local and global representations. In this work, we present new TNT baselines by introducing two advanced designs: 1) pyramid architecture, and 2) convolutional stem. The new "PyramidTNT" significantly improves the original TNT by establishing hierarchical representations. PyramidTNT achieves better performances than the previous state-of-the-art vision transformers such as Swin Transformer. We hope this new baseline will be helpful to the further research and application of vision transformer. Code will be available at https://github.com/huawei-noah/CV-Backbones/tree/master/tnt_pytorch.</summary>
+    <category term="cs.CV" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2022-01-04T04:56:57Z</published>
+    <arxiv:comment>Tech Report. An extension of "Transformer in Transformer" (arXiv:2103.00112)</arxiv:comment>
+    <arxiv:primary_category term="cs.CV"/>
+    <author>
+      <name>Kai Han</name>
+    </author>
+    <author>
+      <name>Jianyuan Guo</name>
+    </author>
+    <author>
+      <name>Yehui Tang</name>
+    </author>
+    <author>
+      <name>Yunhe Wang</name>
+    </author>
+  </entry>
+</feed>

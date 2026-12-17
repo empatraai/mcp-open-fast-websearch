@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: fmt, clippy and tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format check
+        run: |
+          cargo fmt --all -- --check
+          cargo fmt --manifest-path tools/modelbench/Cargo.toml -- --check
+
+      - name: Clippy (default features)
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Unit tests (default features)
+        run: cargo test --lib --locked
+
+      - name: MCP offline E2E (tools/list, initialize, validation)
+        run: cargo test --test mcp_stdio offline_ --locked
+
+      - name: Check all optional features
+        run: cargo check --all-targets --locked --features "rerank,vulkan,browser"
+
+      - name: Unit tests (full feature set)
+        run: cargo test --lib --locked --features "rerank,vulkan,browser"
+
+      - name: Clippy (full feature set)
+        run: cargo clippy --all-targets --locked --features "rerank,vulkan,browser" -- -D warnings

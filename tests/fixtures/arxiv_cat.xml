@@ -1,0 +1,84 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+  <id>https://arxiv.org/api/eKRQGU37YMdP1euqq+bH2xTNzYI</id>
+  <title>arXiv Query: search_query=cat:cs.CL AND submittedDate:"202601010000 TO 202612170000"&amp;id_list=&amp;start=0&amp;max_results=2</title>
+  <updated>2026-12-17T10:03:29Z</updated>
+  <link href="https://arxiv.org/api/query?search_query=cat:cs.CL+AND+submittedDate:%22202601010000+TO+202612170000%22&amp;start=0&amp;max_results=2&amp;id_list=" type="application/atom+xml"/>
+  <opensearch:itemsPerPage>2</opensearch:itemsPerPage>
+  <opensearch:totalResults>29095</opensearch:totalResults>
+  <opensearch:startIndex>0</opensearch:startIndex>
+  <entry>
+    <id>http://arxiv.org/abs/2612.27227v1</id>
+    <title>Sampling a Language Model by Perturbing Its Weights</title>
+    <updated>2026-12-16T18:59:34Z</updated>
+    <link href="https://arxiv.org/abs/2612.27227v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.27227v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Language models do not have to be sampled in token space alone. They can also be sampled in weight space. Sampling from a language model usually means drawing tokens from its output distribution while the weights stay fixed. We instead do the reverse: we perturb the weights of a model, in effect drawing an entire model from a distribution of models centered around the original, and always pick its top-1 prediction. We call this process weight-space sampling, and show that the generations using weight-space sampling perform similar to standard token-space sampling. First, we define a model's top-1 distribution, the frequency with which each token is the top-1 prediction of nearby models, and show that it closely matches the original model's token distribution at some temperature. The top-1 distribution is found by adding isotropic Gaussian perturbations to the original model weights. Second, we show that larger perturbation magnitudes are best matched by higher temperatures, making weight-perturbation magnitude a direct knob for controlling the amount of stochastic variation produced by weight-space sampling. Third, we show that this correspondence extends beyond single-token sampling. In test-time scaling experiments on code and math benchmarks, weight-space sampling reaches similar accuracy to token-space sampling, solving largely the same problems. Finally, we show that perturbing only the normalization layers, which hold less than 0.01% of the parameters in the models we study, recovers most of the variation achieved by perturbing the entire model, giving a parameter-efficient path towards weight-space sampling at test time. With this work, we recast language model sampling from being a choice among tokens to a choice among nearby models.</summary>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-16T18:59:34Z</published>
+    <arxiv:primary_category term="cs.AI"/>
+    <author>
+      <name>Akshat Gupta</name>
+    </author>
+    <author>
+      <name>Alexander Lu</name>
+    </author>
+    <author>
+      <name>Janice May Lin</name>
+    </author>
+    <author>
+      <name>Marquita Ellis</name>
+    </author>
+    <author>
+      <name>Leshem Choshen</name>
+    </author>
+    <author>
+      <name>Gopala Anumanchipalli</name>
+    </author>
+    <author>
+      <name>Chun-Liang Li</name>
+    </author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.27214v1</id>
+    <title>Reckless Self-Improvement: Measuring If AIs Can Be Trusted With AI Development</title>
+    <updated>2026-12-16T18:58:06Z</updated>
+    <link href="https://arxiv.org/abs/2612.27214v1" rel="alternate" type="text/html"/>
+    <link href="https://arxiv.org/pdf/2612.27214v1" rel="related" type="application/pdf" title="pdf"/>
+    <summary>Frontier AI companies are increasingly using AIs to build AIs, a process known as recursive self-improvement (RSI). RSI is widely viewed as a risky process that could rapidly slip out of control, with catastrophic consequences. As AIs take on more research and development, consequential choices inside AI companies shift from human researchers to these agents, yet little is known about what risks they are willing to accept. Unlike human staff, AIs have risk attitudes that can be studied directly and precisely. We propose a suite of evaluations testing whether AIs placed in charge of AI development would act negligently or recklessly, and apply it to frontier AI systems from major AI companies. In an AI race, every tested AI system accepts levels of catastrophic risk matching or far exceeding a rival's in order to win. Most also view their own company as safer than competitors, fueling a collective ratcheting of risk. Current AIs also frequently conceal negligent or reckless conduct by the company, sometimes take part in such behavior when asked, and routinely sacrifice safety in successor AIs for short-term capability gains. Across our evaluations, no tested AI system is safe overall, and newer releases are not reliably safer. With these same AIs already automating R&amp;D, frontier companies risk engaging in reckless self-improvement. We release our code and data at https://reckless-self-improvement.ai.</summary>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CY" scheme="http://arxiv.org/schemas/atom"/>
+    <published>2026-12-16T18:58:06Z</published>
+    <arxiv:primary_category term="cs.LG"/>
+    <author>
+      <name>Mantas Mazeika</name>
+    </author>
+    <author>
+      <name>Addison J. Wu</name>
+    </author>
+    <author>
+      <name>Richard Ren</name>
+    </author>
+    <author>
+      <name>Matei Anghel</name>
+    </author>
+    <author>
+      <name>Zhengyang Shan</name>
+    </author>
+    <author>
+      <name>Kaijian Zou</name>
+    </author>
+    <author>
+      <name>Jaehyuk J. Lim</name>
+    </author>
+    <author>
+      <name>Long Phan</name>
+    </author>
+    <author>
+      <name>Dan Hendrycks</name>
+    </author>
+  </entry>
+</feed>

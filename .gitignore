@@ -1,0 +1,8 @@
+/target
+/tools/modelbench/target
+/dist
+/releases
+.fastembed_cache
+*.part
+*.log
+.DS_Store
