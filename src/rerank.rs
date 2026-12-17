@@ -652,8 +652,8 @@ fn dequant_row_into(dtype: GgmlDType, row: &[u8], out: &mut [f32]) -> Result<()>
             if row.len() < bytes {
                 bail!("f32 row too short");
             }
-            for (dst, chunk) in out.iter_mut().zip(row.chunks_exact(4)) {
-                *dst = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+            for (dst, chunk) in out.iter_mut().zip(row.as_chunks::<4>().0) {
+                *dst = f32::from_le_bytes(*chunk);
             }
             Ok(())
         }
@@ -661,8 +661,8 @@ fn dequant_row_into(dtype: GgmlDType, row: &[u8], out: &mut [f32]) -> Result<()>
             if row.len() < out.len() * 2 {
                 bail!("f16 row too short");
             }
-            for (dst, chunk) in out.iter_mut().zip(row.chunks_exact(2)) {
-                *dst = gemm::f16_to_f32(u16::from_le_bytes([chunk[0], chunk[1]]));
+            for (dst, chunk) in out.iter_mut().zip(row.as_chunks::<2>().0) {
+                *dst = gemm::f16_to_f32(u16::from_le_bytes(*chunk));
             }
             Ok(())
         }

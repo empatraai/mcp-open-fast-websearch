@@ -362,7 +362,7 @@ cargo run --release -- web-cand  # выбор единственной муль�
 
 - Код: **MIT** (см. `LICENSE`).
 - Данные, которые отдают инструменты, принадлежат их источникам: Wikipedia (CC BY-SA), arXiv (метаданные — CC0, тексты — лицензии авторов), Hugging Face (лицензии моделей/датасетов), Internet Archive; результаты поисковых движков — как в обычном браузере, без обхода paywall/капч и с rate-gate.
-- Rust-крейты: `rmcp` (MIT/Apache-2.0), `reqwest` (MIT/Apache-2.0), `primp` (MIT/Apache-2.0), `scraper` (ISC), `readability` (MIT), `html2md` (MIT), `rss` (MIT/Apache-2.0), `quick-xml` (MIT/Apache-2.0), `moka` (MIT/Apache-2.0), `robotstxt` (Apache-2.0), `axum` (MIT), `chromiumoxide` (MIT/Apache-2.0, только с `--features browser`), `fastembed` (Apache-2.0) — только в `tools/modelbench`.
+- Rust-крейты: `rmcp` (MIT/Apache-2.0), `reqwest` (MIT/Apache-2.0), `primp` (MIT/Apache-2.0), `scraper` (ISC), `readability` (MIT), `html2md` (MIT), `rss` (MIT/Apache-2.0), `quick-xml` (MIT/Apache-2.0), `moka` (MIT/Apache-2.0), `axum` (MIT), `chromiumoxide` (MIT/Apache-2.0, только с `--features browser`), `fastembed` (Apache-2.0) — только в `tools/modelbench`.
 - В `tools/modelbench` скачиваемые модели: `ru-reranker-edge-150m` (Apache-2.0), `mmarco-mMiniLMv2` (производная от multilingual MS MARCO / MiniLM), `rubert-tiny2` (MIT), `multilingual-e5-small` (MIT), `lupe-multilingual-reranker-small` (Apache-2.0), `gte-multilingual-reranker-base` (MIT), `ms-marco-MiniLM-L-6-v2` (MIT).
 
 ## Известные ограничения

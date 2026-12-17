@@ -1011,6 +1011,9 @@ type RenderBudget = std::sync::Arc<std::sync::atomic::AtomicUsize>;
 
 fn take_render_slot(budget: &RenderBudget) -> bool {
     use std::sync::atomic::Ordering;
+    // `try_update` is the current name of the former `fetch_update` (renamed in
+    // recent Rust); the emulated closure form keeps older toolchains working.
+    #[allow(deprecated)]
     budget
         .fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {
             (left > 0).then(|| left - 1)

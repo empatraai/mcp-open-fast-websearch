@@ -237,11 +237,9 @@ pub fn parse_atom(xml: &str) -> Result<(Vec<ArxivPaper>, Option<u64>), EngineErr
                     "link" => apply_link(&e, &mut builder),
                     "category" => apply_category(&e, &mut builder),
                     "primary_category" => apply_primary(&e, &mut builder),
-                    "totalResults" => {
-                        if builder.is_none() {
-                            field = Some("totalResults".to_string());
-                            text.clear();
-                        }
+                    "totalResults" if builder.is_none() => {
+                        field = Some("totalResults".to_string());
+                        text.clear();
                     }
                     _ => {}
                 }

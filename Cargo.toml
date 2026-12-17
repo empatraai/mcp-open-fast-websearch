@@ -6,7 +6,6 @@ description = "Open, key-free web search MCP server in Rust: multi-engine search
 license = "MIT"
 readme = "README.md"
 repository = "https://github.com/empatraai/mcp-open-fast-websearch"
-homepage = "https://github.com/empatraai/mcp-open-fast-websearch"
 authors = ["Empatra AI <https://empatra.ai>"]
 keywords = ["mcp", "model-context-protocol", "web-search", "search", "rust"]
 categories = ["command-line-utilities", "web-programming", "text-processing"]
@@ -31,7 +30,6 @@ readability = "0.3"
 html2md = "0.2"
 rss = "2.1"
 quick-xml = "0.42"
-robotstxt = "0.3"
 moka = { version = "0.12", features = ["future"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

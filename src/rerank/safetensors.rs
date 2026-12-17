@@ -156,12 +156,16 @@ pub fn convert(src: &Path, dst: &Path, metadata: Vec<(&str, Value)>) -> Result<(
         let force_f32 = mapped == "cls.output.weight" || mapped == "cls.output.bias";
         let vals: Vec<f32> = match entry.dtype.as_str() {
             "F32" => raw
-                .chunks_exact(4)
-                .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|c| f32::from_le_bytes(*c))
                 .collect(),
             "F16" => raw
-                .chunks_exact(2)
-                .map(|c| half_to_f32(u16::from_le_bytes([c[0], c[1]])))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| half_to_f32(u16::from_le_bytes(*c)))
                 .collect(),
             other => bail!("tensor {name}: unsupported dtype {other}"),
         };
