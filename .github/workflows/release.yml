@@ -58,7 +58,7 @@ jobs:
           mkdir -p staging/default
           cp "target/${{ matrix.target }}/release/mcp-open-fast-websearch${EXT}" staging/default/
 
-      - name: Build (full: rerank + vulkan + browser)
+      - name: Build full (rerank, vulkan, browser)
         run: cargo build --release --locked --target ${{ matrix.target }} --features "rerank,vulkan,browser"
 
       - name: Stage full binary
