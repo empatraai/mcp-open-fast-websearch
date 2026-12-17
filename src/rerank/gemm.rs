@@ -1556,6 +1556,18 @@ mod tests {
         assert!(cos > 0.9999, "Q6_K cosine similarity {cos} too low");
     }
 
+    /// `dotprod` is an aarch64-only CPU feature; keep bench output portable.
+    fn dotprod_supported() -> bool {
+        #[cfg(target_arch = "aarch64")]
+        {
+            std::arch::is_aarch64_feature_detected!("dotprod")
+        }
+        #[cfg(not(target_arch = "aarch64"))]
+        {
+            false
+        }
+    }
+
     #[test]
     fn q5_0_gemm_matches_candle_qmatmul() {
         let (n, k, m) = (48usize, 128usize, 7usize);
@@ -1585,11 +1597,7 @@ mod tests {
             });
         let mut reader = std::io::BufReader::new(std::fs::File::open(&path).unwrap());
         let content = gguf_file::Content::read(&mut reader).unwrap();
-        println!(
-            "{} dotprod={}",
-            path.display(),
-            std::arch::is_aarch64_feature_detected!("dotprod")
-        );
+        println!("{} dotprod={}", path.display(), dotprod_supported());
         for name in [
             "blk.5.attn_qkv.weight",
             "blk.5.attn_output.weight",
@@ -1650,7 +1658,7 @@ mod tests {
             "shape [{} x {}] fast={}",
             mat.rows,
             mat.cols,
-            std::arch::is_aarch64_feature_detected!("dotprod")
+            dotprod_supported()
         );
         for m in [4usize, 64, 780, 1643] {
             let x: Vec<f32> = (0..m * mat.cols)
