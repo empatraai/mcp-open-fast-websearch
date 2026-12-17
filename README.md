@@ -1,5 +1,6 @@
 # mcp-open-fast-websearch
 
+[![CI](https://github.com/empatraai/mcp-open-fast-websearch/actions/workflows/ci.yml/badge.svg)](https://github.com/empatraai/mcp-open-fast-websearch/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-1.93%2B-orange.svg)](https://www.rust-lang.org)
 [![MCP 2026-07-28](https://img.shields.io/badge/MCP-2026--07--28-6f42c1.svg)](https://modelcontextprotocol.io)

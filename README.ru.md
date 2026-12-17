@@ -1,5 +1,7 @@
 # mcp-open-fast-websearch
 
+[![CI](https://github.com/empatraai/mcp-open-fast-websearch/actions/workflows/ci.yml/badge.svg)](https://github.com/empatraai/mcp-open-fast-websearch/actions/workflows/ci.yml)
+
 [English](README.md) · [Релизы](https://github.com/empatraai/mcp-open-fast-websearch/releases) · [MIT License](LICENSE)
 
 **MCP-сервер открытого веб-поиска на Rust** (RU/EN-first): мульти-движковый веб-поиск, новости, Wikipedia, рекурсивный поиск по документации (нативные индексы платформ + глубокий поиск по самому сайту), Hugging Face, **arXiv**, **Telegram**, Wayback Machine и чтение страниц.
