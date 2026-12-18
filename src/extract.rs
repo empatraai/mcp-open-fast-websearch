@@ -230,8 +230,80 @@ pub fn page_title(html_text: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Remove `<script>`, `<style>`, `<noscript>` and `<template>` blocks and HTML
+/// comments before a full-page markdown fallback. `html2md` otherwise keeps
+/// the text inside `<script>` (inline JS code), which makes a JS-only shell
+/// look like a content-rich page and suppresses browser rendering.
+fn strip_non_content(html_text: &str) -> String {
+    static PAIRED: OnceLock<Vec<Regex>> = OnceLock::new();
+    let paired = PAIRED.get_or_init(|| {
+        ["script", "style", "noscript", "template"]
+            .iter()
+            .map(|tag| {
+                Regex::new(&format!(r"(?is)<{tag}\b[^>]*>.*?</{tag}\s*>"))
+                    .expect("paired block regex")
+            })
+            .collect()
+    });
+    static COMMENTS: OnceLock<Regex> = OnceLock::new();
+    let comments = COMMENTS.get_or_init(|| Regex::new(r"(?s)<!--.*?-->").expect("comments regex"));
+    let mut out = comments.replace_all(html_text, " ").into_owned();
+    for re in paired {
+        out = re.replace_all(&out, " ").into_owned();
+    }
+    out
+}
+
+/// Markdown of the page's main content container (`<main>`, `[role=main]`,
+/// `<article>`, the usual documentation-site wrappers), if it is substantial.
+/// Readability sometimes settles on a single teaser paragraph on modern
+/// landing pages; the container is the better extract then.
+fn main_container_markdown(html_text: &str) -> Option<String> {
+    const SELECTORS: &[&str] = &[
+        "main",
+        "[role=\"main\"]",
+        "article",
+        ".theme-doc-markdown",
+        ".markdown-body",
+        ".md-content__inner",
+        ".rst-content",
+        "#mw-content-text",
+        ".entry-content",
+        ".post-content",
+        ".vp-doc",
+        ".docs-content",
+        ".doc-content",
+        "#content",
+        ".content",
+        "[data-pagefind-body]",
+    ];
+    let doc = scraper::Html::parse_document(html_text);
+    let mut best: Option<String> = None;
+    for sel in SELECTORS {
+        let Ok(selector) = scraper::Selector::parse(sel) else {
+            continue;
+        };
+        let Some(element) = doc.select(&selector).next() else {
+            continue;
+        };
+        let text_chars: usize = element.text().map(|t| t.trim().chars().count()).sum();
+        if text_chars < 200 {
+            continue;
+        }
+        let inner = element.inner_html();
+        let markdown = normalize_blank_lines(html2md::parse_html(&inner).trim());
+        let len = markdown.chars().count();
+        if len >= 200 && best.as_ref().is_none_or(|b| b.chars().count() < len) {
+            best = Some(markdown);
+        }
+    }
+    best
+}
+
 /// Extract main content as clean markdown/text: readability → full-page
-/// html2md → JSON-LD (`articleBody`/`description`/`text`) → meta description.
+/// html2md (scripts/styles stripped) → main container when readability finds
+/// only a teaser → JSON-LD (`articleBody`/`description`/`text`) → meta
+/// description.
 pub fn extract_content(html_text: &str, url: &str) -> String {
     let parsed_url = url::Url::parse(url).ok();
     let mut markdown = String::new();
@@ -239,7 +311,7 @@ pub fn extract_content(html_text: &str, url: &str) -> String {
         let mut bytes = html_text.as_bytes();
         if let Ok(product) = readability::extractor::extract(&mut bytes, parsed_url) {
             let html = if product.content.trim().is_empty() {
-                html_text.to_string()
+                strip_non_content(html_text)
             } else {
                 product.content
             };
@@ -247,7 +319,19 @@ pub fn extract_content(html_text: &str, url: &str) -> String {
         }
     }
     if markdown.chars().count() < 40 {
-        markdown = html2md::parse_html(html_text).trim().to_string();
+        markdown = html2md::parse_html(&strip_non_content(html_text))
+            .trim()
+            .to_string();
+    }
+    // Readability sometimes returns a single teaser paragraph from a modern
+    // landing page. If the page has a substantial <main>/<article> container,
+    // prefer it when it is clearly richer than what readability found.
+    if markdown.chars().count() < 600 {
+        if let Some(container) = main_container_markdown(html_text) {
+            if container.chars().count() > markdown.chars().count() * 2 {
+                markdown = container;
+            }
+        }
     }
     // Static SSR payloads (JSON-LD) and meta descriptions often carry the
     // real text when readability only finds a JS shell or short boilerplate.
@@ -754,6 +838,55 @@ mod tests {
         let (title, content) = extract_rendered(&bare, "https://example.org/x");
         assert_eq!(title, "From HTML");
         assert!(content.contains("Visible text"), "content={content}");
+    }
+
+    #[test]
+    fn js_shell_script_text_does_not_count_as_content() {
+        // Inline JS used to leak through the html2md fallback, which made the
+        // shell look content-rich and suppressed browser rendering.
+        let shell = r#"<html><head><title>Loading shell</title></head><body>
+            <div id="root"></div>
+            <script>
+              setTimeout(() => {
+                document.getElementById('root').innerHTML = '<main><h1>Hydrated</h1><p>JS_SHELL_TOKEN_ONLY</p></main>';
+              }, 300);
+            </script></body></html>"#;
+        let content = extract_content(shell, "https://example.org/app");
+        assert!(
+            !content.contains("JS_SHELL_TOKEN_ONLY"),
+            "content={content}"
+        );
+        assert!(!content.contains("setTimeout"), "content={content}");
+        assert!(content.chars().count() < 250, "content={content:?}");
+    }
+
+    #[test]
+    fn prefers_main_container_over_readability_teaser() {
+        // Nested <section>/flex markup like a modern landing page: readability
+        // settles on one teaser paragraph, while <main> holds the full page.
+        let secs = [
+            "Affectionately nicknamed the book, The Rust Programming Language will give you an overview of the language from first principles. You will build a few projects along the way.",
+            "If reading multiple hundreds of pages about a language is not your style, then Rust By Example has you covered. While the book talks about code with a lot of words, RBE shows off a bunch of code, and keeps the talking to a minimum.",
+            "Learn Rust from the official documentation, with guides, examples and exercises that cover the entire language from basic syntax to advanced concurrency.",
+        ]
+        .iter()
+        .map(|p| format!(
+            r##"<section class="flex flex-column flex-row-l pv0-l"><div class="flex flex-row flex-column-l mw8 ph4-l"><div class="v-top pt3-l measure-wide-l flex-l flex-column-l flex-auto-l"><p class="flex-grow-1">{p}</p><div class="buttons"><a class="button" href="#">Read</a></div></div></div></section>"##
+        ))
+        .collect::<String>();
+        let html = format!(
+            r#"<html><head><title>Learn Rust</title></head><body>
+               <header><div class="container"><h1>Learn Rust</h1></div></header>
+               <main><section id="learn-begin" class="green"><div class="w-100 mw-none ph3 mw8-m mw9-l center f3">
+               <header><h2>Product Docs</h2><div class="highlight"></div></header>{secs}</div></section></main>
+               </body></html>"#
+        );
+        let content = extract_content(&html, "https://example.org/");
+        assert!(content.contains("Product Docs"), "content={content}");
+        assert!(
+            content.contains("official documentation"),
+            "content={content}"
+        );
     }
 
     #[test]

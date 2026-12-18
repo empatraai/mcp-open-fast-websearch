@@ -4,6 +4,35 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **arXiv**: multi-word queries now expand into one field-scoped clause per
+  word (`all:a AND all:b`), so `cat:` and `submittedDate:` filters actually
+  apply (arXiv used to drop everything after the first word of an unquoted
+  value); quoted phrases pass through, raw `field:value` expressions are kept,
+  and a strict AND that returns nothing is retried once with OR.
+- **`docs_search`**: one stage deadline now covers platform probes and the
+  deep in-site search (`FASTSEARCH_DOCS_BUDGET_MS`, default 12 s), and browser
+  rendering no longer starts with less than 4 s of budget left (observed
+  14.7 s → 12.9 s on a crawl).
+- **`read_page` extraction**: inline `<script>/<style>/<noscript>/<template>`
+  text no longer leaks into the `html2md` fallback (JS-only shells now reach
+  the browser renderer), and a substantial `<main>/<article>` container is
+  preferred when `readability` only finds a short teaser paragraph.
+- **`telegram_search`**: Lyzem and TgramSearch now run concurrently for
+  channel queries with an 8 s per-source timeout instead of two sequential
+  15 s waits (30 s → bounded by the slowest source).
+- **Bing**: empty anti-bot / “no results” SERPs are reported as an engine
+  error in `engines_failed` instead of a silent empty list.
+
+### Added
+
+- `tools/dsh-e2e/`: scenarios and a runner that exercise the MCP tools through
+  the DeepSeek Harness headless profile (`deepseek-v4.1-flash`), plus
+  `REPORT.md` with the 2026-12-18 findings.
+
 ## [1.0.0] — 2026-12-18
 
 First public release of **mcp-open-fast-websearch** (formerly developed as

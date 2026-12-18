@@ -74,14 +74,79 @@ pub fn to_arxiv_date(value: Option<&str>, default: &str) -> String {
     }
 }
 
+/// Join type for the free-text terms of one query.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TermOp {
+    And,
+    Or,
+}
+
+/// Free-text terms of an arXiv query, split on whitespace.
+///
+/// arXiv parses only the first word of an unquoted value and drops the rest of
+/// the string — including any following `AND cat:...` filter. A bare
+/// `all:mixture of experts AND cat:cs.CL` therefore searched *every* category.
+/// Multi-word input is expanded into one clause per word
+/// (`all:mixture AND all:of AND all:experts`), so the filters stay in force.
+/// A quoted phrase is kept whole (`"retrieval augmented"` →
+/// `all:"retrieval augmented"`), and a raw expression (`au:lecun`,
+/// `cat:cs.CL OR cat:cs.LG`) passes through unchanged.
+fn term_clauses(field_prefix: &str, query: &str, op: TermOp) -> Vec<String> {
+    let joiner = match op {
+        TermOp::And => " AND ",
+        TermOp::Or => " OR ",
+    };
+    let query = query.trim();
+    if query.is_empty() {
+        return Vec::new();
+    }
+    if query.contains(':') {
+        return vec![query.to_string()];
+    }
+    if let Some(phrase) = query
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+    {
+        return vec![format!("{field_prefix}:\"{phrase}\"")];
+    }
+    let words: Vec<&str> = query
+        .split_whitespace()
+        // Boolean operators are syntax, not search terms.
+        .filter(|w| !matches!(w.to_ascii_uppercase().as_str(), "AND" | "OR" | "ANDNOT"))
+        .collect();
+    match words.as_slice() {
+        [] => Vec::new(),
+        [single] => vec![format!("{field_prefix}:{single}")],
+        many => vec![many
+            .iter()
+            .map(|w| format!("{field_prefix}:{w}"))
+            .collect::<Vec<_>>()
+            .join(joiner)],
+    }
+}
+
 /// Build an arXiv `search_query` string from structured parameters.
 ///
 /// If `query` already contains a field operator (`:`), it is treated as a raw
 /// arXiv query and passed through unchanged (still combined with category and
-/// date filters via `AND`).
+/// date filters via `AND`). Otherwise every word becomes its own field-scoped
+/// term (see [`term_clauses`]) so the trailing filters actually apply.
 pub fn build_query(
     field: &str,
     query: &str,
+    category: Option<&str>,
+    from_date: Option<&str>,
+    to_date: Option<&str>,
+) -> String {
+    build_query_with(field, query, TermOp::And, category, from_date, to_date)
+}
+
+fn build_query_with(
+    field: &str,
+    query: &str,
+    op: TermOp,
     category: Option<&str>,
     from_date: Option<&str>,
     to_date: Option<&str>,
@@ -93,12 +158,7 @@ pub fn build_query(
         "category" => "cat",
         _ => "all",
     };
-    let mut parts: Vec<String> = Vec::new();
-    if query.contains(':') {
-        parts.push(query.trim().to_string());
-    } else {
-        parts.push(format!("{prefix}:{}", query.trim()));
-    }
+    let mut parts: Vec<String> = term_clauses(prefix, query, op);
     if let Some(cat) = category.map(str::trim).filter(|c| !c.is_empty()) {
         parts.push(format!("cat:{cat}"));
     }
@@ -384,23 +444,57 @@ pub struct ArxivQuery {
 }
 
 /// Query the arXiv API and return papers plus the reported total count.
+///
+/// A strict multi-word `AND` query is retried once with `OR` terms when it
+/// comes back empty: over-constrained searches (a long query plus a category
+/// and date filter) otherwise return nothing at all, which is worse than a
+/// wider result set for the same filters.
 pub async fn search_papers(
     client: &reqwest::Client,
     query: &str,
     q: &ArxivQuery,
     count: u32,
 ) -> Result<(Vec<ArxivPaper>, Option<u64>), EngineError> {
-    gate().wait("arxiv").await;
-    let search_query = build_query(
+    let strict = build_query_with(
         &q.field,
         query,
+        TermOp::And,
         q.category.as_deref(),
         q.from_date.as_deref(),
         q.to_date.as_deref(),
     );
+    let (papers, total) = fetch_query(client, &strict, q, count).await?;
+    if !papers.is_empty() {
+        return Ok((papers, total));
+    }
+    let wider = build_query_with(
+        &q.field,
+        query,
+        TermOp::Or,
+        q.category.as_deref(),
+        q.from_date.as_deref(),
+        q.to_date.as_deref(),
+    );
+    if wider == strict {
+        return Ok((papers, total));
+    }
+    gate().wait("arxiv").await;
+    match fetch_query(client, &wider, q, count).await {
+        Ok((retry, retry_total)) if !retry.is_empty() => Ok((retry, retry_total.or(total))),
+        // The strict answer (empty but well-formed) wins over a retry error.
+        _ => Ok((papers, total)),
+    }
+}
+
+async fn fetch_query(
+    client: &reqwest::Client,
+    search_query: &str,
+    q: &ArxivQuery,
+    count: u32,
+) -> Result<(Vec<ArxivPaper>, Option<u64>), EngineError> {
     let by_date = q.sort == "date";
     let params = [
-        ("search_query", search_query),
+        ("search_query", search_query.to_string()),
         ("start", "0".to_string()),
         ("max_results", count.clamp(1, 100).to_string()),
         (
@@ -483,9 +577,16 @@ mod tests {
 
     #[test]
     fn builds_field_scoped_query() {
+        // Multi-word input becomes one clause per word so the category and date
+        // filters that follow stay effective (arXiv drops the remainder of an
+        // unquoted value).
         assert_eq!(
             build_query("title", "mixture of experts", None, None, None),
-            "ti:mixture of experts"
+            "ti:mixture AND ti:of AND ti:experts"
+        );
+        assert_eq!(
+            build_query("all", "transformers", None, None, None),
+            "all:transformers"
         );
         assert_eq!(
             build_query(
@@ -500,6 +601,54 @@ mod tests {
         assert_eq!(to_arxiv_date(Some("2026"), "x"), "202601010000");
         assert_eq!(to_arxiv_date(Some("2026-05"), "x"), "202605010000");
         assert_eq!(to_arxiv_date(None, "190001010000"), "190001010000");
+    }
+
+    #[test]
+    fn multiword_terms_keep_category_filter_in_force() {
+        // Regression: arXiv reads only the first word of an unquoted value and
+        // dropped `AND cat:...` with it, so category-scoped search returned
+        // every category.
+        let q = build_query(
+            "all",
+            "retrieval augmented generation",
+            Some("cs.IR"),
+            None,
+            None,
+        );
+        assert_eq!(
+            q,
+            "all:retrieval AND all:augmented AND all:generation AND cat:cs.IR"
+        );
+        let wider = build_query_with(
+            "all",
+            "retrieval augmented",
+            TermOp::Or,
+            Some("cs.IR"),
+            None,
+            None,
+        );
+        assert_eq!(wider, "all:retrieval OR all:augmented AND cat:cs.IR");
+    }
+
+    #[test]
+    fn quoted_phrase_and_raw_expression_pass_through() {
+        assert_eq!(
+            build_query(
+                "all",
+                "\"retrieval augmented generation\"",
+                Some("cs.IR"),
+                None,
+                None
+            ),
+            "all:\"retrieval augmented generation\" AND cat:cs.IR"
+        );
+        assert_eq!(build_query("all", "au:lecun", None, None, None), "au:lecun");
+        // Boolean operators typed by the user are syntax, not terms.
+        assert_eq!(
+            build_query("all", "rust AND async", None, None, None),
+            "all:rust AND all:async"
+        );
+        assert_eq!(build_query("all", "   ", None, None, None), "");
     }
 
     #[test]

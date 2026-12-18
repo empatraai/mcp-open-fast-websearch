@@ -34,6 +34,7 @@ use serde_json::Value;
 
 use crate::cache::TtlCache;
 use crate::dates;
+use crate::docs_deep;
 use crate::docs_platforms;
 use crate::docs_registry;
 use crate::engines::arxiv as arxiv_engine;
@@ -1405,13 +1406,17 @@ impl FastSearchServer {
                 domain_source = "discovered";
             }
         }
+        // One deadline covers the platform probes and the deep in-site search,
+        // so `FASTSEARCH_DOCS_BUDGET_MS` bounds the whole docs stage.
+        let docs_deadline = docs_deep::Deadline::stage();
         if !domain.is_empty() {
             // 1) native in-site search via the detected documentation platform
-            if let Some(hit) = docs_platforms::detect_and_search(
+            if let Some(hit) = docs_platforms::detect_and_search_within(
                 http::client(lang),
                 &domain,
                 &query,
                 count as usize,
+                docs_deadline,
             )
             .await
             {

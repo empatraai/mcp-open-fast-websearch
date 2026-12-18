@@ -1,0 +1,1 @@
+Call the MCP tool mcp__websearch__web_search exactly once with these arguments: query="MCP сервер веб-поиск на Rust без API ключей", count=5, thorough=true, rerank=true. After the tool returns, reply concisely with: engines_used, engines_failed, freshness_applied, lang, rerank model and ms, and the top 5 results as "title | url | published | engine". Do not call any other tool.

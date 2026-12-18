@@ -1,0 +1,1 @@
+Call the MCP tool mcp__websearch__web_search exactly once with these arguments: query="новости технологий ИИ декабрь 2026", count=5, freshness="auto". After the tool returns, reply concisely with: freshness_applied, sort, lang, engines_used, elapsed_ms, and the top 5 results as "title | url | published | engine". Do not call any other tool.

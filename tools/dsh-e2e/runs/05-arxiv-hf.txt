@@ -1,0 +1,4 @@
+Call these MCP tools in order, one call each:
+1) mcp__websearch__arxiv with query="retrieval augmented generation reranking", category="cs.IR", sort="date", count=5, from_date="2026-09-01"
+2) mcp__websearch__hf_search with query="qwen3", kind="models", count=4
+After both return, reply concisely: for arXiv list title | published | primary_category | abs url | pdf url; for HF list id | downloads | likes | pipeline_tag. Do not call any other tool.

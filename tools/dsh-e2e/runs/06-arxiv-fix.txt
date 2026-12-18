@@ -1,0 +1,1 @@
+Call mcp__websearch__arxiv exactly once with these arguments: query="retrieval augmented generation reranking", category="cs.IR", sort="date", count=5, from_date="2026-09-01". After it returns, reply concisely with: total_results, search_query, and for the top 5: title | published | primary_category | categories | abs_url. Do not call any other tool.

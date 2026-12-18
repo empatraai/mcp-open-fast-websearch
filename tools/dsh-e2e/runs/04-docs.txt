@@ -1,0 +1,5 @@
+Call mcp__websearch__docs_search three times, once per question, in this order, with count=4, lang="en", rerank=true:
+1) query="fastapi dependency injection yield dependencies"
+2) query="tokio select macro cancel safe"
+3) query="pydantic v2 field validator"
+After all three return, reply concisely with a table: for each call list elapsed_ms, engines_used, engines_failed (if any), and the top 4 results as "title | url | score". Do not call any other tool.

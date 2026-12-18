@@ -99,6 +99,32 @@ pub fn parse(html: &str) -> Vec<SearchResult> {
     out
 }
 
+/// Why an empty Bing response is a block rather than "no matches".
+///
+/// Bing sometimes answers with a captcha or an anti-bot/JS shell that has no
+/// SERP markup at all (`b_results`, `b_algo`). Reporting that as an engine
+/// failure makes it visible in `engines_failed` and lets failover show up in
+/// the diagnostics instead of a silent empty result set.
+fn challenged_reason(body: &str) -> Option<&'static str> {
+    let lower = body.to_lowercase();
+    if lower.contains("captcha") {
+        return Some("captcha challenge");
+    }
+    // No result cards (`b_algo`) in a 200 response: either an explicit
+    // "There are no results" page (`b_no`, often a soft block from a
+    // datacenter/foreign IP — seen on ordinary queries) or a bare anti-bot
+    // shell without any SERP markup.
+    if !lower.contains("b_algo") {
+        if lower.contains("b_no") {
+            return Some("empty SERP (no result cards; possible soft block)");
+        }
+        if !lower.contains("b_results") {
+            return Some("unexpected SERP markup (anti-bot challenge)");
+        }
+    }
+    None
+}
+
 pub async fn search(client: &reqwest::Client, query: &str, opts: &EngineOpts) -> EngineResult {
     gate().wait("bing").await;
     let prof = profile_for(opts.lang);
@@ -134,8 +160,10 @@ pub async fn search(client: &reqwest::Client, query: &str, opts: &EngineOpts) ->
             .map_err(|e| EngineError::new("bing", e.to_string()))?;
         let page_results = parse(&body);
         if page_results.is_empty() {
-            if page == 0 && body.to_lowercase().contains("captcha") {
-                return Err(EngineError::new("bing", "captcha challenge"));
+            if page == 0 {
+                if let Some(reason) = challenged_reason(&body) {
+                    return Err(EngineError::new("bing", reason));
+                }
             }
             break;
         }
@@ -153,4 +181,29 @@ pub async fn search(client: &reqwest::Client, query: &str, opts: &EngineOpts) ->
 /// Convenience: use the shared client for the given language.
 pub async fn search_shared(query: &str, opts: &EngineOpts) -> EngineResult {
     search(crate::http::client(opts.lang), query, opts).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flags_antibot_shell_and_captcha_as_failures() {
+        assert_eq!(
+            challenged_reason("<html><body><script>challenge()</script></body></html>"),
+            Some("unexpected SERP markup (anti-bot challenge)")
+        );
+        assert_eq!(
+            challenged_reason("<html><body>please solve the CAPTCHA</body></html>"),
+            Some("captcha challenge")
+        );
+        assert_eq!(
+            challenged_reason(
+                r#"<html><body><ol id="b_results"><li class="b_no"><h1>There are no results for x</h1></li></ol></body></html>"#
+            ),
+            Some("empty SERP (no result cards; possible soft block)")
+        );
+        let serp = r#"<html><body><ol id="b_results"><li class="b_algo"><h2><a href="https://example.org">E</a></h2></li></ol></body></html>"#;
+        assert_eq!(challenged_reason(serp), None);
+    }
 }

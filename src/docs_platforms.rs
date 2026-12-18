@@ -108,8 +108,10 @@ async fn fetch_text(
     client: &reqwest::Client,
     url: &str,
     params: &[(&str, &str)],
+    deadline: crate::docs_deep::Deadline,
 ) -> Option<(u16, String)> {
-    let mut request = client.get(url).timeout(PROBE_TIMEOUT);
+    let timeout = deadline.cap(PROBE_TIMEOUT)?;
+    let mut request = client.get(url).timeout(timeout);
     if !params.is_empty() {
         request = request.query(params);
     }
@@ -593,9 +595,19 @@ pub fn extract_locs(xml_text: &str) -> Vec<String> {
 }
 
 pub async fn sitemap_urls(client: &reqwest::Client, base_url: &str) -> Vec<String> {
+    sitemap_urls_within(client, base_url, crate::docs_deep::Deadline::none()).await
+}
+
+/// `sitemap_urls` bounded by a caller's deadline.
+pub(crate) async fn sitemap_urls_within(
+    client: &reqwest::Client,
+    base_url: &str,
+    deadline: crate::docs_deep::Deadline,
+) -> Vec<String> {
     let mut urls = Vec::new();
     for path in ["/sitemap.xml", "/sitemap_index.xml"] {
-        let Some((status, text)) = fetch_text(client, &join(base_url, path), &[]).await else {
+        let Some((status, text)) = fetch_text(client, &join(base_url, path), &[], deadline).await
+        else {
             continue;
         };
         if status != 200 {
@@ -609,7 +621,9 @@ pub async fn sitemap_urls(client: &reqwest::Client, base_url: &str) -> Vec<Strin
                 .take(6)
                 .collect();
             for child in children {
-                if let Some((child_status, child_text)) = fetch_text(client, &child, &[]).await {
+                if let Some((child_status, child_text)) =
+                    fetch_text(client, &child, &[], deadline).await
+                {
                     if child_status == 200 {
                         urls.extend(extract_locs(truncate_chars(&child_text, MAX_INDEX_BYTES)));
                     }
@@ -795,6 +809,7 @@ fn percent_encode_path(input: &str) -> String {
 // Detection + search
 // ---------------------------------------------------------------------------
 
+#[allow(clippy::too_many_arguments)]
 async fn probe_mdbook(
     client: &reqwest::Client,
     base_url: &str,
@@ -803,9 +818,11 @@ async fn probe_mdbook(
     homepage: &str,
     query: &str,
     count: usize,
+    deadline: crate::docs_deep::Deadline,
 ) -> Option<PlatformHit> {
     let hash = mdbook_index_hash(homepage)?;
-    let (status, body) = fetch_text(client, &join(base_url, &format!("/{hash}")), &[]).await?;
+    let (status, body) =
+        fetch_text(client, &join(base_url, &format!("/{hash}")), &[], deadline).await?;
     if status != 200 {
         return None;
     }
@@ -821,6 +838,7 @@ async fn probe_mdbook(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn probe_mediawiki(
     client: &reqwest::Client,
     base_url: &str,
@@ -829,6 +847,7 @@ async fn probe_mediawiki(
     probes: &[(Option<(u16, String)>, &str)],
     query: &str,
     count: usize,
+    deadline: crate::docs_deep::Deadline,
 ) -> Option<PlatformHit> {
     for (probe, wiki_path) in probes {
         let Some((status, body)) = probe else {
@@ -852,7 +871,7 @@ async fn probe_mediawiki(
             ("srprop", "snippet"),
         ];
         let Some((search_status, search_body)) =
-            fetch_text(client, &join(base_url, api), &params).await
+            fetch_text(client, &join(base_url, api), &params, deadline).await
         else {
             break;
         };
@@ -886,6 +905,7 @@ async fn probe_wordpress(
     probe: Option<(u16, String)>,
     query: &str,
     count: usize,
+    deadline: crate::docs_deep::Deadline,
 ) -> Option<PlatformHit> {
     let (status, body) = probe?;
     if status != 200
@@ -898,8 +918,13 @@ async fn probe_wordpress(
     }
     let limit = count.clamp(1, 20).to_string();
     let params = [("search", query), ("per_page", limit.as_str())];
-    let (search_status, search_body) =
-        fetch_text(client, &join(base_url, "/wp-json/wp/v2/search"), &params).await?;
+    let (search_status, search_body) = fetch_text(
+        client,
+        &join(base_url, "/wp-json/wp/v2/search"),
+        &params,
+        deadline,
+    )
+    .await?;
     if search_status != 200 {
         return None;
     }
@@ -921,6 +946,24 @@ pub async fn detect_and_search(
     domain: &str,
     query: &str,
     count: usize,
+) -> Option<PlatformHit> {
+    detect_and_search_within(
+        client,
+        domain,
+        query,
+        count,
+        crate::docs_deep::Deadline::stage(),
+    )
+    .await
+}
+
+/// `detect_and_search` sharing an already-running docs-stage deadline.
+pub(crate) async fn detect_and_search_within(
+    client: &reqwest::Client,
+    domain: &str,
+    query: &str,
+    count: usize,
+    deadline: crate::docs_deep::Deadline,
 ) -> Option<PlatformHit> {
     let domain = domain
         .trim()
@@ -949,12 +992,12 @@ pub async fn detect_and_search(
         ("format", "json"),
     ];
     let (mkdocs_resp, sphinx_resp, wp_probe, mw_probe, mw_w_probe, homepage) = tokio::join!(
-        fetch_text(client, &mkdocs_url, &[]),
-        fetch_text(client, &sphinx_url, &[]),
-        fetch_text(client, &wp_url, &wp_params),
-        fetch_text(client, &mw_url, &siteinfo_params),
-        fetch_text(client, &mw_w_url, &siteinfo_params),
-        fetch_text(client, &home_url, &[]),
+        fetch_text(client, &mkdocs_url, &[], deadline),
+        fetch_text(client, &sphinx_url, &[], deadline),
+        fetch_text(client, &wp_url, &wp_params, deadline),
+        fetch_text(client, &mw_url, &siteinfo_params, deadline),
+        fetch_text(client, &mw_w_url, &siteinfo_params, deadline),
+        fetch_text(client, &home_url, &[], deadline),
     );
 
     // 1) mkdocs / material
@@ -1011,6 +1054,7 @@ pub async fn detect_and_search(
         homepage_text,
         query,
         count,
+        deadline,
     )
     .await
     {
@@ -1020,7 +1064,7 @@ pub async fn detect_and_search(
     // 4) mediawiki (/api.php or /w/api.php)
     let mw_probes = [(mw_probe, ""), (mw_w_probe, "/w")];
     if let Some(hit) = probe_mediawiki(
-        client, &base_url, &origin, &base_path, &mw_probes, query, count,
+        client, &base_url, &origin, &base_path, &mw_probes, query, count, deadline,
     )
     .await
     {
@@ -1028,13 +1072,15 @@ pub async fn detect_and_search(
     }
 
     // 5) wordpress
-    if let Some(hit) = probe_wordpress(client, &base_url, wp_probe, query, count).await {
+    if let Some(hit) = probe_wordpress(client, &base_url, wp_probe, query, count, deadline).await {
         return Some(hit);
     }
 
     // 6) deep in-site search: llms-full.txt → llms.txt → sitemaps/feeds +
     //    page-content BM25 → bounded recursive crawl.
-    if let Some(hit) = crate::docs_deep::deep_search(client, &base_url, query, count).await {
+    if let Some(hit) =
+        crate::docs_deep::deep_search_with(client, &base_url, query, count, deadline).await
+    {
         return Some(PlatformHit {
             platform: hit.source,
             results: hit.results,

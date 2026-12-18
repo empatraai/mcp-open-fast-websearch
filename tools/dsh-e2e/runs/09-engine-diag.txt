@@ -1,0 +1,4 @@
+Call these MCP tools in order, once each:
+1) mcp__websearch__web_search with query="rust async runtime", count=3, lang="en", rerank=false
+2) mcp__websearch__telegram_search with query="нейросети", kind="channels", count=3
+After both return, reply concisely with: engines_used, engines_failed, elapsed_ms, result count, and the top 1 title+url for each. Do not call any other tool.

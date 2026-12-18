@@ -61,32 +61,41 @@ const DEFAULT_DOCS_BUDGET: Duration = Duration::from_secs(12);
 /// the remaining budget and stages stop starting new work once it expires, so
 /// the stacked per-stage timeouts can no longer add up to a long tail.
 #[derive(Clone, Copy)]
-struct Deadline {
+pub(crate) struct Deadline {
     at: Option<std::time::Instant>,
 }
 
 impl Deadline {
-    fn none() -> Self {
+    /// Start a deadline for the whole docs stage (platform probes + deep
+    /// search) from `FASTSEARCH_DOCS_BUDGET_MS`.
+    pub(crate) fn stage() -> Self {
+        match docs_budget() {
+            Some(budget) => Self::after(budget),
+            None => Self::none(),
+        }
+    }
+
+    pub(crate) fn none() -> Self {
         Self { at: None }
     }
 
-    fn after(budget: Duration) -> Self {
+    pub(crate) fn after(budget: Duration) -> Self {
         Self {
             at: Some(std::time::Instant::now() + budget),
         }
     }
 
-    fn remaining(&self) -> Option<Duration> {
+    pub(crate) fn remaining(&self) -> Option<Duration> {
         self.at
             .map(|at| at.saturating_duration_since(std::time::Instant::now()))
     }
 
-    fn expired(&self) -> bool {
+    pub(crate) fn expired(&self) -> bool {
         self.remaining().is_some_and(|left| left.is_zero())
     }
 
     /// Per-request timeout capped by what is left of the budget.
-    fn cap(&self, per_request: Duration) -> Option<Duration> {
+    pub(crate) fn cap(&self, per_request: Duration) -> Option<Duration> {
         match self.remaining() {
             None => Some(per_request),
             Some(left) if left.is_zero() => None,
@@ -95,9 +104,11 @@ impl Deadline {
     }
 }
 
-/// Time budget for `deep_search` from `FASTSEARCH_DOCS_BUDGET_MS`
-/// (`off`/`0` disables the deadline; default 12000 ms).
-fn docs_budget_from_env() -> Option<Duration> {
+/// Time budget for the whole docs stage from `FASTSEARCH_DOCS_BUDGET_MS`
+/// (`off`/`0` disables the deadline; default 12000 ms). The stage covers
+/// platform probes *and* the deep in-site search, so the budget is the wall
+/// clock of `docs_search` rather than of its last sub-step.
+pub fn docs_budget() -> Option<Duration> {
     parse_docs_budget_ms(&std::env::var("FASTSEARCH_DOCS_BUDGET_MS").unwrap_or_default())
         .map(Duration::from_millis)
 }
@@ -1039,7 +1050,10 @@ async fn maybe_render_page(
         return None;
     }
     let remaining = deadline.remaining();
-    if remaining.is_some_and(|left| left < Duration::from_secs(2)) {
+    // A render that starts with only a sliver of budget left cannot hydrate and
+    // still holds the caller for the rest of the browser timeout, so the
+    // deep-search budget would overshoot. Reserve a floor for it.
+    if remaining.is_some_and(|left| left < Duration::from_secs(4)) {
         return None;
     }
     if !take_render_slot(renders) {
@@ -1342,10 +1356,23 @@ pub async fn deep_search(
     if base.is_empty() || count == 0 {
         return None;
     }
-    let deadline = match docs_budget_from_env() {
-        Some(budget) => Deadline::after(budget),
-        None => Deadline::none(),
-    };
+    let deadline = Deadline::stage();
+    deep_search_inner(client, base, query, count, deadline).await
+}
+
+/// Deep in-site search sharing an already-running stage deadline, so the
+/// platform probes that ran before it count against the same budget.
+pub(crate) async fn deep_search_with(
+    client: &reqwest::Client,
+    base_url: &str,
+    query: &str,
+    count: usize,
+    deadline: Deadline,
+) -> Option<DeepHit> {
+    let base = base_url.trim().trim_end_matches('/');
+    if base.is_empty() || count == 0 || deadline.expired() {
+        return None;
+    }
     deep_search_inner(client, base, query, count, deadline).await
 }
 

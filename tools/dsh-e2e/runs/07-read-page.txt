@@ -1,0 +1,4 @@
+Call mcp__websearch__read_page twice:
+1) url="https://www.rust-lang.org/learn", max_chars=2500
+2) url="http://127.0.0.1:18765/index.html", max_chars=2500
+After both return, reply concisely for each: url | allowed | via | title | truncated | first 250 characters of content. Also state whether the second page's content contains the token JS_SHELL_TOKEN_7F3A. Do not call any other tool.

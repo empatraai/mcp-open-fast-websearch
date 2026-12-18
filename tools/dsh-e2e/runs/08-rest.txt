@@ -1,0 +1,6 @@
+Call these MCP tools in order, once each:
+1) mcp__websearch__news with query="искусственный интеллект", count=3, lang="ru"
+2) mcp__websearch__wiki with query="Rust (programming language)", count=2, lang="en"
+3) mcp__websearch__wayback with url="https://example.com", limit=3
+4) mcp__websearch__telegram_search with query="нейросети", kind="channels", count=3
+After all return, reply concisely for each tool: elapsed_ms, result count, and top 3 items as "title | url | date/source". Do not call any other tool.

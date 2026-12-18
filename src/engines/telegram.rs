@@ -24,6 +24,11 @@ use crate::types::{EngineError, EngineResult, SearchResult};
 const LYZEM_URL: &str = "https://lyzem.com/search";
 const TGRAM_URL: &str = "https://tgramsearch.com/search";
 const LYZEM_PAGE_SIZE: u32 = 25;
+/// Per-request budget for a Telegram source. Both sites normally answer in
+/// well under a second; when one is unreachable from the current network the
+/// shared 15 s client timeout made `telegram_search` wait twice as long
+/// (Lyzem, then TgramSearch). Sources now run in parallel with this cap.
+const SOURCE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
 
 fn clean(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -241,6 +246,7 @@ pub async fn lyzem_search(
                 ("p", page_no.as_str()),
             ])
             .header("accept-language", accept_language(lang))
+            .timeout(SOURCE_TIMEOUT)
             .send()
             .await
             .map_err(|e| EngineError::new("lyzem", e.to_string()))?;
@@ -281,6 +287,7 @@ pub async fn tgram_search(
         .get(TGRAM_URL)
         .query(&[("query", query), ("page", page.as_str())])
         .header("accept-language", accept_language("ru"))
+        .timeout(SOURCE_TIMEOUT)
         .send()
         .await
         .map_err(|e| EngineError::new("tgramsearch", e.to_string()))?;
@@ -302,9 +309,11 @@ pub async fn tgram_search(
     Ok(results)
 }
 
-/// Orchestrate Telegram sources with failover: Lyzem is primary for every
-/// kind; TgramSearch is the channel fallback when Lyzem fails or is empty.
-/// Returns `(results, sources_used, sources_failed)`.
+/// Orchestrate Telegram sources: Lyzem is primary for every kind; TgramSearch
+/// is the channel fallback when Lyzem fails or is empty. For channel kinds the
+/// two are queried concurrently (both are capped by `SOURCE_TIMEOUT`), so an
+/// unreachable source does not add a second sequential timeout; Lyzem still
+/// wins when both answer. Returns `(results, sources_used, sources_failed)`.
 pub async fn search(
     client: &reqwest::Client,
     query: &str,
@@ -313,35 +322,52 @@ pub async fn search(
     count: u32,
     offset: u32,
 ) -> (Vec<SearchResult>, Vec<String>, BTreeMap<String, String>) {
+    let use_lyzem = !source_disabled("lyzem");
+    let use_tgram = matches!(kind, "channels" | "all") && !source_disabled("tgramsearch");
     let mut used = Vec::new();
     let mut failed = BTreeMap::new();
-    if !source_disabled("lyzem") {
-        match lyzem_search(client, query, lang, kind, count, offset).await {
-            Ok(results) if !results.is_empty() => {
-                used.push("lyzem".to_string());
-                return (results, used, failed);
+
+    let (lyzem_out, tgram_out) = match (use_lyzem, use_tgram) {
+        (true, true) => {
+            let (lyzem, tgram) = tokio::join!(
+                lyzem_search(client, query, lang, kind, count, offset),
+                tgram_search(client, query, count, offset),
+            );
+            (Some(lyzem), Some(tgram))
+        }
+        (true, false) => (
+            Some(lyzem_search(client, query, lang, kind, count, offset).await),
+            None,
+        ),
+        (false, true) => (None, Some(tgram_search(client, query, count, offset).await)),
+        (false, false) => (None, None),
+    };
+
+    let mut take = |results: EngineResult,
+                    source: &str,
+                    used: &mut Vec<String>|
+     -> Option<Vec<SearchResult>> {
+        match results {
+            Ok(list) if !list.is_empty() => {
+                used.push(source.to_string());
+                Some(list)
             }
             Ok(_) => {
-                failed.insert("lyzem".to_string(), "empty result list".to_string());
+                failed.insert(source.to_string(), "empty result list".to_string());
+                None
             }
             Err(err) => {
-                failed.insert("lyzem".to_string(), err.to_string());
+                failed.insert(source.to_string(), err.to_string());
+                None
             }
         }
+    };
+
+    if let Some(results) = lyzem_out.and_then(|r| take(r, "lyzem", &mut used)) {
+        return (results, used, failed);
     }
-    if matches!(kind, "channels" | "all") && !source_disabled("tgramsearch") {
-        match tgram_search(client, query, count, offset).await {
-            Ok(results) if !results.is_empty() => {
-                used.push("tgramsearch".to_string());
-                return (results, used, failed);
-            }
-            Ok(_) => {
-                failed.insert("tgramsearch".to_string(), "empty result list".to_string());
-            }
-            Err(err) => {
-                failed.insert("tgramsearch".to_string(), err.to_string());
-            }
-        }
+    if let Some(results) = tgram_out.and_then(|r| take(r, "tgramsearch", &mut used)) {
+        return (results, used, failed);
     }
     (Vec::new(), used, failed)
 }
