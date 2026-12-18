@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="480" viewBox="0 0 1280 480" role="img" aria-label="How a request flows through mcp-open-fast-websearch">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B1220"/>
+      <stop offset="0.55" stop-color="#0F172A"/>
+      <stop offset="1" stop-color="#111827"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0.9" cy="0.05" r="0.5">
+      <stop offset="0" stop-color="#22D3EE" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0.05" cy="1" r="0.5">
+      <stop offset="0" stop-color="#8B5CF6" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#8B5CF6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lane1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#38BDF8"/>
+      <stop offset="1" stop-color="#818CF8"/>
+    </linearGradient>
+    <linearGradient id="lane2" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#34D399"/>
+      <stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+    <linearGradient id="lane3" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#C084FC"/>
+      <stop offset="1" stop-color="#F472B6"/>
+    </linearGradient>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748B"/>
+    </marker>
+    <style>
+      .t  { font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+      .m  { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .h  { font-size: 14px; font-weight: 700; fill: #E2E8F0; }
+      .s  { font-size: 11.5px; font-weight: 500; fill: #94A3B8; }
+      .lbl { font-size: 14px; font-weight: 800; fill: #0B1220; }
+      .box { fill: #111C33; stroke: #334155; stroke-width: 1.2; }
+    </style>
+  </defs>
+
+  <rect width="1280" height="480" rx="28" fill="url(#bg)"/>
+  <rect width="1280" height="480" rx="28" fill="url(#glowA)"/>
+  <rect width="1280" height="480" rx="28" fill="url(#glowB)"/>
+  <rect x="1" y="1" width="1278" height="478" rx="27" fill="none" stroke="#1E293B" stroke-width="2"/>
+
+  <!-- MCP client pill -->
+  <rect x="60" y="28" width="1160" height="42" rx="21" fill="#0F1B33" stroke="#334155"/>
+  <text x="640" y="54" text-anchor="middle" class="t" font-size="14" font-weight="600" fill="#CBD5E1">MCP client — Claude Code · OpenAI Codex · Cursor · Claude Desktop · any MCP host   ⇄   stdio / Streamable HTTP</text>
+
+  <!-- lane 1: web_search -->
+  <rect x="60" y="104" width="96" height="44" rx="12" fill="url(#lane1)"/>
+  <text x="108" y="131" text-anchor="middle" class="t lbl">web_search</text>
+
+  <rect x="180" y="100" width="110" height="52" rx="12" class="box"/>
+  <text x="235" y="122" text-anchor="middle" class="t h">query</text>
+  <text x="235" y="139" text-anchor="middle" class="t s">RU / EN auto</text>
+  <line x1="294" y1="126" x2="306" y2="126" stroke="#64748B" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="310" y="100" width="280" height="52" rx="12" class="box"/>
+  <text x="450" y="122" text-anchor="middle" class="t h">free engines, in parallel</text>
+  <text x="450" y="139" text-anchor="middle" class="t s">Bing · Brave · SearXNG · DuckDuckGo · Mwmbl</text>
+  <line x1="594" y1="126" x2="606" y2="126" stroke="#64748B" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="610" y="100" width="140" height="52" rx="12" class="box"/>
+  <text x="680" y="122" text-anchor="middle" class="t h">RRF fusion</text>
+  <text x="680" y="139" text-anchor="middle" class="t s">dedupe · hedged</text>
+  <line x1="754" y1="126" x2="766" y2="126" stroke="#64748B" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="770" y="100" width="140" height="52" rx="12" class="box"/>
+  <text x="840" y="122" text-anchor="middle" class="t h">freshness</text>
+  <text x="840" y="139" text-anchor="middle" class="t s">dates · auto filter</text>
+  <line x1="914" y1="126" x2="926" y2="126" stroke="#64748B" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="930" y="100" width="140" height="52" rx="12" class="box"/>
+  <text x="1000" y="122" text-anchor="middle" class="t h">rerank int4</text>
+  <text x="1000" y="139" text-anchor="middle" class="t s">opt. · CPU / GPU</text>
+  <line x1="1074" y1="126" x2="1086" y2="126" stroke="#64748B" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="1090" y="100" width="130" height="52" rx="12" class="box"/>
+  <text x="1155" y="122" text-anchor="middle" class="t h">5 results</text>
+  <text x="1155" y="139" text-anchor="middle" class="t s">+ engines_used</text>
+
+  <!-- lane 2: docs_search -->
+  <rect x="60" y="218" width="96" height="44" rx="12" fill="url(#lane2)"/>
+  <text x="108" y="245" text-anchor="middle" class="t lbl">docs_search</text>
+
+  <rect x="180" y="214" width="90" height="52" rx="12" class="box"/>
+  <text x="225" y="245" text-anchor="middle" class="t h">question</text>
+  <line x1="274" y1="240" x2="286" y2="240" stroke="#64748B" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="290" y="214" width="170" height="52" rx="12" class="box"/>
+  <text x="375" y="236" text-anchor="middle" class="t h">official docs site</text>
+  <text x="375" y="253" text-anchor="middle" class="t s">registry → discovery</text>
+  <line x1="464" y1="240" x2="476" y2="240" stroke="#64748B" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="480" y="214" width="170" height="52" rx="12" class="box"/>
+  <text x="565" y="236" text-anchor="middle" class="t h">detect platform</text>
+  <text x="565" y="253" text-anchor="middle" class="t s">MkDocs · Sphinx · mdBook · WP · MW</text>
+  <line x1="654" y1="240" x2="666" y2="240" stroke="#64748B" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="670" y="214" width="300" height="52" rx="12" class="box"/>
+  <text x="820" y="236" text-anchor="middle" class="t h">llms-full · llms.txt · sitemap · crawl</text>
+  <text x="820" y="253" text-anchor="middle" class="t s">+ headless Chrome for JS shells (opt.)</text>
+  <line x1="974" y1="240" x2="986" y2="240" stroke="#64748B" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="990" y="214" width="100" height="52" rx="12" class="box"/>
+  <text x="1040" y="236" text-anchor="middle" class="t h">BM25</text>
+  <text x="1040" y="253" text-anchor="middle" class="t s">content</text>
+  <line x1="1094" y1="240" x2="1106" y2="240" stroke="#64748B" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="1110" y="214" width="110" height="52" rx="12" class="box"/>
+  <text x="1165" y="236" text-anchor="middle" class="t h">ranked docs</text>
+  <text x="1165" y="253" text-anchor="middle" class="t s">sections + URL</text>
+
+  <!-- lane 3: more tools -->
+  <rect x="60" y="332" width="96" height="44" rx="12" fill="url(#lane3)"/>
+  <text x="108" y="359" text-anchor="middle" class="t lbl">more tools</text>
+
+  <rect x="180" y="328" width="760" height="52" rx="12" class="box"/>
+  <text x="560" y="350" text-anchor="middle" class="t h">arXiv · Hugging Face · Telegram (Lyzem) · Wikipedia · News RSS · Wayback Machine</text>
+  <text x="560" y="367" text-anchor="middle" class="t s">read_page: direct → headless Chrome (opt.) → Wayback → Jina Reader</text>
+  <line x1="944" y1="354" x2="956" y2="354" stroke="#64748B" stroke-width="2" marker-end="url(#arr)"/>
+
+  <rect x="960" y="328" width="260" height="52" rx="12" class="box"/>
+  <text x="1090" y="350" text-anchor="middle" class="t h">one MCP surface</text>
+  <text x="1090" y="367" text-anchor="middle" class="t s">typed schemas · annotations · TTL cache</text>
+
+  <!-- footer -->
+  <text x="640" y="432" text-anchor="middle" class="t" font-size="13" font-weight="600" fill="#94A3B8">No API keys · MIT · single Rust binary · stdio or Streamable HTTP</text>
+  <text x="640" y="454" text-anchor="middle" class="t" font-size="12" fill="#64748B">optional features: rerank (int4 cross-encoder) · vulkan (GPU via wgpu) · browser (headless Chrome over CDP)</text>
+</svg>

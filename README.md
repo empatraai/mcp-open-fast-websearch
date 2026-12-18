@@ -1,16 +1,39 @@
-# mcp-open-fast-websearch
+<p align="center">
+  <img src="docs/assets/banner.png" alt="mcp-open-fast-websearch — open, key-free web search for AI agents" width="100%">
+</p>
 
-[![CI](https://github.com/empatraai/mcp-open-fast-websearch/actions/workflows/ci.yml/badge.svg)](https://github.com/empatraai/mcp-open-fast-websearch/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Rust](https://img.shields.io/badge/Rust-1.93%2B-orange.svg)](https://www.rust-lang.org)
-[![MCP 2026-07-28](https://img.shields.io/badge/MCP-2026--07--28-6f42c1.svg)](https://modelcontextprotocol.io)
-[![No API keys](https://img.shields.io/badge/API%20keys-none-success.svg)](#why-this-server)
+<p align="center">
+  <a href="https://github.com/empatraai/mcp-open-fast-websearch/releases"><img src="https://img.shields.io/github/v/release/empatraai/mcp-open-fast-websearch?color=38bdf8" alt="Latest release"></a>
+  <a href="https://github.com/empatraai/mcp-open-fast-websearch/actions/workflows/ci.yml"><img src="https://github.com/empatraai/mcp-open-fast-websearch/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+  <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/Rust-1.93%2B-orange.svg" alt="Rust 1.93+"></a>
+  <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-2026--07--28-6f42c1.svg" alt="MCP 2026-07-28"></a>
+  <a href="#highlights"><img src="https://img.shields.io/badge/API%20keys-none-10b981.svg" alt="No API keys"></a>
+  <a href="https://github.com/empatraai/mcp-open-fast-websearch/stargazers"><img src="https://img.shields.io/github/stars/empatraai/mcp-open-fast-websearch?style=social" alt="GitHub stars"></a>
+</p>
 
-**Open, key-free web search for AI agents — one fast, self-contained Rust MCP server.**
+<h3 align="center">Open, key-free web search for AI agents — one fast, self-contained Rust MCP server.</h3>
 
-English · [Русский](README.ru.md) · [Releases](https://github.com/empatraai/mcp-open-fast-websearch/releases) · [Issues](https://github.com/empatraai/mcp-open-fast-websearch/issues)
+<p align="center">
+  <b>English</b> · <a href="README.ru.md">Русский</a> · <a href="docs/CLIENTS.md">Setup for Claude Code / Codex / Cursor / …</a> · <a href="https://github.com/empatraai/mcp-open-fast-websearch/releases">Releases</a> · <a href="https://github.com/empatraai/mcp-open-fast-websearch/issues">Issues</a>
+</p>
 
-`mcp-open-fast-websearch` is a [Model Context Protocol](https://modelcontextprotocol.io) server that gives any MCP-compatible AI client — Claude Desktop, Cursor, Cline, Continue, your own agent — real-time web search, recursive documentation search, arXiv, Hugging Face, Wikipedia, news, Telegram, Wayback Machine and resilient page reading. It runs locally as a single binary, needs **no API keys and no paid services**, and ships with optional **native local neural reranking** (CPU or GPU) and **headless-Chrome JS rendering**.
+`mcp-open-fast-websearch` is a [Model Context Protocol](https://modelcontextprotocol.io) server that gives any MCP-compatible AI client — Claude Code, OpenAI Codex, Claude Desktop, Cursor, Cline, Continue, your own agent — real-time web search, recursive documentation search, arXiv, Hugging Face, Wikipedia, news, Telegram, Wayback Machine and resilient page reading. It runs locally as a single binary, needs **no API keys and no paid services**, and ships with optional **native local neural reranking** (CPU or GPU) and **headless-Chrome JS rendering**.
+
+## Quick start
+
+```bash
+# macOS / Linux — installs the full build (rerank + GPU + JS render) into ~/.local/bin
+curl -fsSL https://raw.githubusercontent.com/empatraai/mcp-open-fast-websearch/main/install.sh | sh
+
+# Claude Code
+claude mcp add --scope user websearch -- ~/.local/bin/mcp-open-fast-websearch --transport stdio
+
+# OpenAI Codex CLI
+codex mcp add websearch -- ~/.local/bin/mcp-open-fast-websearch --transport stdio
+```
+
+No keys to paste, no Docker, no Node, no Python. Prebuilt binaries for macOS (arm64 / Intel), Linux (x86_64 / arm64) and Windows x64 are on [Releases](https://github.com/empatraai/mcp-open-fast-websearch/releases); setups for Claude Desktop, Cursor, Windsurf, Cline, Gemini CLI, OpenCode and the HTTP transport are in [`docs/CLIENTS.md`](docs/CLIENTS.md).
 
 ## The idea
 
@@ -22,15 +45,16 @@ AI agents search the web constantly, but the good search APIs are paid and keyed
 4. **Optional local intelligence.** A small int4 cross-encoder reranks the top results with no external service (CPU, or GPU via wgpu, CPU fallback always); optional headless Chrome renders JS-only pages that static extraction cannot see.
 5. **Stay clean and polite.** No API keys, no paid tiers, MIT code, robots.txt honoured, per-engine rate gates, no CAPTCHA or paywall bypass.
 
-## Why this server
+## Highlights
 
-- **Key-free and open.** Free search engines and public APIs only (Bing SERP, Brave Search, DuckDuckGo HTML, optional SearXNG, opt-in Mwmbl; official RSS/Atom/MediaWiki/arXiv/Hugging Face APIs). No keys, no accounts, licence-clean MIT code.
-- **Resilient by design.** Hedged parallel fan-out, reciprocal-rank fusion across engines, de-duplication, per-engine circuit breakers, rate gates, smart retries with `Retry-After`/backoff. If one provider is unavailable, the request automatically takes another path.
-- **RU/EN first.** Russian and English locales, stemming, date parsing and freshness detection built in.
-- **Recursive docs search, not just page lookup.** Finds the official documentation site for a framework/library, detects its platform (MkDocs, Sphinx, mdBook, WordPress, MediaWiki), searches inside its native index, or dives into `llms-full.txt` / `llms.txt` / sitemaps / feeds / a bounded crawl — including optional JS-shell rendering.
-- **Optional local reranker.** `ru-reranker-edge-150m` cross-encoder quantized to int4 (~95 MB), CPU or GPU via wgpu (Metal/Vulkan/DX12), no extra service. RuBQ top-1: **0.393 → 0.820**.
-- **Optional JS rendering.** Headless Chrome over CDP for SPA/JS-only pages, with a page pool, adaptive wait, resource blocking and in-page main-content extraction (~0.12 s for a ready page after warm-up).
-- **Production-shaped MCP.** stdio and Streamable HTTP transports, structured output schemas, tool annotations, TTL cache (memory + disk), 9 focused tools.
+- 🔑 **No API keys, no paid tiers, MIT.** Bing SERP, Brave Search, DuckDuckGo HTML, optional SearXNG and opt-in Mwmbl; official RSS/Atom/MediaWiki/arXiv/Hugging Face APIs. Nothing to sign up for.
+- 🛡 **Resilient by design.** Hedged parallel fan-out across engines, reciprocal-rank fusion, de-duplication, per-engine circuit breakers and rate gates, `Retry-After`-aware retries. If a provider is down, blocked or rate-limited, the request automatically takes another path.
+- 🧭 **Recursive docs search.** Finds the official documentation site for a framework/library, detects its platform (MkDocs, Sphinx, mdBook, WordPress, MediaWiki), searches its native index — or `llms-full.txt` / `llms.txt` / sitemap / feeds / bounded crawl.
+- 🕒 **Dates and freshness.** RU/EN date parsing and automatic freshness filters and ordering for time-sensitive queries.
+- 🧠 **Optional local reranker.** `ru-reranker-edge-150m` cross-encoder, int4 (~95 MB), CPU or GPU via wgpu (Metal/Vulkan/DX12), CPU fallback always — no extra service. RuBQ top-1: **0.393 → 0.820**.
+- 🌐 **Optional JS rendering.** Headless Chrome over CDP with a page pool, adaptive wait for SPA hydration, resource blocking and in-page main-content extraction (~0.12 s per ready page after warm-up).
+- ⚡ **One static Rust binary.** ~19 MB, stdio + Streamable HTTP, 9 tools with typed output schemas, tool annotations, server instructions and a TTL cache (memory + disk).
+- 🇷🇺🇬🇧 **RU/EN-first.** Russian and English stemming, locales, sources and date phrases.
 
 ## Tools
 
@@ -46,29 +70,59 @@ AI agents search the web constantly, but the good search APIs are paid and keyed
 | `wayback` | Internet Archive snapshots for a URL (closest + list, optional `as_of`) | `archive.org/wayback/available`, CDX API |
 | `read_page` | Clean text/markdown of a page; honours robots.txt; fallback chain; `render: bool` forces/disables JS rendering; `via` reports `direct\|browser\|wayback\|jina` | direct fetch → optional headless Chrome (`--features browser`) → Wayback → Jina Reader (`r.jina.ai`) |
 
-## How it compares to other open-source web search projects
+## How it compares to keyless open-source web search
 
-GitHub stars and licences as of 2026-12-18. All of these projects are good at what they do; the table is about *shape* — what you have to run and what an MCP client gets.
+Same category only: open-source projects that search the web **without API keys** (no paid search APIs, no required keys). Stars and licences as of 2026-12-18. They are all good at what they do — the table is about *shape*: what you have to run and what an MCP client gets.
 
-| Project | Stack / licence | Keys or infrastructure | What it is | How `mcp-open-fast-websearch` differs |
+| Project | ★ | Stack / licence | What it is | What it runs on |
 |---|---|---|---|---|
-| [SearXNG](https://github.com/searxng/searxng) (~40.6k★) | Python, AGPL-3.0 | Self-hosted (Docker/Python) or a public instance | Metasearch engine: web UI + JSON API over many engines | Single MIT MCP binary, no Docker and no AGPL; adds recursive docs search, arXiv/HF/Telegram tools, local reranker, JS render |
-| [Vane / Perplexica](https://github.com/ItzCrazyKns/Vane) (~38.6k★) | TypeScript, MIT | Docker + SearXNG + LLM key/Ollama | AI answer / research engine | No LLM required; returns structured results over MCP instead of a synthesized answer |
-| [Whoogle](https://github.com/benbusby/whoogle-search) (~11.5k★, archived) | Python, MIT | Self-hosted | Google SERP proxy UI | Archived; single engine; ours is multi-engine and MCP-native |
-| [Firecrawl MCP](https://github.com/firecrawl/firecrawl-mcp-server) (~8.1k★) | JavaScript, MIT | `FIRECRAWL_API_KEY` (cloud credits) | Search / scrape / crawl MCP server | Keyless and local; docs-platform-aware search instead of a generic crawl |
-| [Wigolo](https://github.com/KnockOutEZ/wigolo) (~5.7k★) | TypeScript | Node/Docker | Local-first search/fetch/crawl/research for coding agents | Single Rust binary, key-free; adds docs-deep, arXiv, HF, Telegram |
-| [Exa MCP](https://github.com/exa-labs/exa-mcp-server) (~5.3k★) | TypeScript, MIT | `EXA_API_KEY` | Neural web search MCP server | Keyless; free engines + optional local reranker instead of a hosted neural index |
-| [OpenDeepSearch](https://github.com/sentient-agi/OpenDeepSearch) (~3.8k★) | Python | Serper key or SearXNG; heavy rerank models | Search-and-reason agent for LLMs | Not an agent; tools only; keyless engines; int4 reranker is ~95 MB |
-| [Tavily MCP](https://github.com/tavily-ai/tavily-mcp) (~2.5k★) | TypeScript, MIT | `TAVILY_API_KEY` | Search MCP server | Keyless |
-| [AnySearch MCP](https://github.com/anysearch-ai/anysearch-mcp-server) (~2.1k★) | Node | Anonymous (limited per IP) or `API_KEY` | Unified search MCP server | No quotas per IP; local engines, native docs/arXiv/HF tools |
-| [Open-WebSearch](https://github.com/Aas-ee/open-webSearch) (~1.95k★) | TypeScript, Apache-2.0 | Node/npx or Docker; keyless | Closest in spirit: keyless multi-engine MCP (Bing/DDG/Brave/Exa/Sogou) + optional browser | Single Rust binary; recursive docs search, arXiv, HF, Telegram, local reranker |
-| [Mwmbl](https://github.com/mwmbl/mwmbl) (~1.9k★) | Python, AGPL-3.0 | Own crawl/index | Open search engine with its own index | Used as an opt-in engine, not a replacement |
-| [duckduckgo-mcp-server](https://github.com/nickclyde/duckduckgo-mcp-server) (~1.6k★) | Python, MIT | Python/uvx | DuckDuckGo-only MCP server | Multi-engine with failover and six more tools |
-| [mcp-searxng](https://github.com/ihor-sokoliuk/mcp-searxng) (~1.4k★) | TypeScript, MIT | Needs a running SearXNG | MCP wrapper for SearXNG | No SearXNG instance required (its URL can still be added via `FASTSEARCH_SEARXNG_URL`) |
+| [SearXNG](https://github.com/searxng/searxng) | 40.6k | Python, AGPL-3.0 | Metasearch engine: web UI + JSON API over 70+ engines | Self-hosted (Docker/Python) or a public instance |
+| [Vane / Perplexica](https://github.com/ItzCrazyKns/Vane) | 38.6k | TypeScript, MIT | AI answer / research engine over SearXNG + an LLM | Docker + SearXNG + LLM (local Ollama or a key) |
+| [Whoogle](https://github.com/benbusby/whoogle-search) (archived) | 11.5k | Python, MIT | Self-hosted Google SERP proxy UI | Self-hosted |
+| [Wigolo](https://github.com/KnockOutEZ/wigolo) | 5.7k | TypeScript | Keyless search, fetch, crawl and research MCP for coding agents: 18 adapters, rank fusion, optional on-device reranker | Node/Docker |
+| [AnySearch MCP](https://github.com/anysearch-ai/anysearch-mcp-server) | 2.06k | Node, Apache-2.0 | Unified keyless search MCP (anonymous tier with per-IP limits; optional key) | npx / Node |
+| [Open-WebSearch](https://github.com/Aas-ee/open-webSearch) | 1.95k | TypeScript, Apache-2.0 | Keyless multi-engine MCP/CLI/daemon (Bing, DuckDuckGo, Brave, Exa, Sogou) + Playwright browser | Node/npx or Docker |
+| [Mwmbl](https://github.com/mwmbl/mwmbl) | 1.9k | Python, AGPL-3.0 | Open search engine with its own crawl and index | Self-hosted or a public instance |
+| [duckduckgo-mcp-server](https://github.com/nickclyde/duckduckgo-mcp-server) | 1.6k | Python, MIT | DuckDuckGo-only MCP server | Python/uvx |
+| [mcp-searxng](https://github.com/ihor-sokoliuk/mcp-searxng) | 1.4k | TypeScript, MIT | MCP wrapper around your SearXNG instance | Running SearXNG + Node |
+| [crw](https://github.com/fastcrw/crw) | 1.4k | Rust, AGPL-3.0 | Scraper / crawler / search API with an MCP server (self-hosted; cloud tier uses a key) | Self-hosted binary or cloud |
+| [web-search-mcp](https://github.com/mrkrsl/web-search-mcp) | 1.2k | TypeScript, MIT | Locally hosted keyless search MCP: Bing → Brave → DuckDuckGo through browser automation | Node + Chromium/Firefox |
+| [kindly-web-search-mcp-server](https://github.com/Shelpuk-AI-Technology-Consulting/kindly-web-search-mcp-server) | 408 | Python, MIT | Web search + content retrieval MCP (SearXNG first; optional Serper/Tavily keys) | Python/Docker |
+| [free-search-mcp](https://github.com/sweetcornna/free-search-mcp) | 208 | Rust, MIT | Single-binary keyless MCP: `search`, `exec`, `ask` + scholarly/arXiv tools | Rust binary |
+| [mcpsurfr](https://github.com/nkapila6/mcpsurfr) | 153 | Python, MIT | Web search MCP with local reranking on your machine | Python/Docker |
+| [one-search-mcp](https://github.com/yokingma/one-search-mcp) | 149 | TypeScript, MIT | Multi-provider search/scrape MCP (DuckDuckGo, Bing, SearXNG; optional Tavily) | Node/Docker |
 
-**Where this server is stronger:** key-free single binary (no Node, Docker, Python or keys); breadth of tools (recursive docs search, arXiv, Hugging Face, Telegram, Wayback, resilient `read_page`); built-in hedged failover, RRF, retries and circuit breakers; optional local int4 reranker on CPU or GPU; optional JS rendering; RU/EN-first.
+### Closest keyless MCP servers at a glance
 
-**Where it is weaker (honestly):** no web index of its own — it relies on free engines' HTML/API surfaces, which can change or rate-limit; no LLM answer synthesis or research-agent loop (that is the client's job); a young project with a smaller community than SearXNG; and there is no head-to-head latency benchmark against the projects above, because most need Docker/SearXNG, API keys or an LLM to run. The comparison is based on documented capabilities, licences, repository activity and the test suite below.
+| | `mcp-open-fast-websearch` | Open-WebSearch | Wigolo | free-search-mcp | duckduckgo-mcp-server | mcp-searxng |
+|---|---|---|---|---|---|---|
+| Single binary, no Node/Docker/Python | ✅ Rust (~19 MB) | — Node/npx | — Node/Docker | ✅ Rust | — Python/uvx | — Node + SearXNG |
+| Multi-engine + failover / rank fusion | ✅ 5 engines | ✅ | ✅ 18 adapters | ✅ 3 engines | — DuckDuckGo only | ✅ via SearXNG |
+| Recursive docs search (platforms, `llms.txt`, sitemap, crawl) | ✅ | — | — generic crawl | — | — | — |
+| arXiv + Hugging Face + Telegram + Wayback + `read_page` | ✅ | — | — | arXiv/scholar | — | — |
+| Local neural reranker | ✅ int4, CPU/GPU | — | ✅ on-device model | — | — | — |
+| Headless-browser JS rendering | ✅ system Chrome, page pool | ✅ Playwright | ✅ | ✅ Playwright fallback | — | — |
+| RU/EN-first | ✅ | — | — | — | — | — |
+
+`✅` / `—` reflect what each project advertises in its repository on 2026-12-18 (— = not advertised; check their docs).
+
+**What makes this one different**
+
+- **One MIT binary, nothing else to install.** No Node, Docker, Python or a SearXNG instance — download, point your MCP client at it, done. `free-search-mcp` is the other single-binary Rust MCP here; ours is MIT and 9 tools wide.
+- **Nine tools, one surface.** Web search, recursive docs search, arXiv, Hugging Face, Telegram, Wikipedia, news, Wayback and resilient page reading — no other keyless project in the list combines docs-deep, arXiv/HF and a fallback-chain reader.
+- **Docs-native search.** Platform detection (MkDocs, Sphinx, mdBook, WordPress, MediaWiki), native indexes, `llms-full.txt` / `llms.txt`, sitemap + `robots.txt`, bounded crawl, optional JS render of JS-only pages.
+- **Resilience built in.** Hedged fan-out (Bing → Brave → SearXNG → DDG → Mwmbl), RRF, per-engine circuit breakers, rate gates, `Retry-After`-aware retries, optional `thorough` mode.
+- **Optional local intelligence in Rust.** int4 cross-encoder (`ru-reranker-edge-150m`, ~95 MB) on CPU or GPU via wgpu with a mandatory CPU fallback; BM25F ranking without any model.
+- **RU/EN-first.** Russian and English stemming, dates, freshness, locales and sources.
+
+**Where others may suit you better**
+
+- A web UI with 70+ engines in your own instance → **SearXNG**.
+- Synthesized answers / deep research with an LLM → **Vane / Perplexica**, **Wigolo**.
+- Your own web index → **Mwmbl**.
+- A tiny single-engine MCP → **duckduckgo-mcp-server**, **mcp-searxng**.
+- A Python stack with local reranking → **mcpsurfr**; generic crawl/scrape API → **crw**.
+- And honestly: no own index, no LLM answer synthesis, a young project with a smaller community than SearXNG, and no head-to-head latency benchmark against the projects above (they need different stacks and setups). The comparison is based on repositories as of 2026-12-18 and on the test suite below.
 
 ### Tests and benchmarks
 
@@ -226,6 +280,8 @@ mcp-open-fast-websearch --transport streamable-http --host 127.0.0.1 --port 8383
 `FASTSEARCH_RERANK=auto` enables the local reranker for every `web_search`/`docs_search` call (full build; the model is downloaded once on first use). `FASTSEARCH_BROWSER=auto` lets `read_page` use headless Chrome only for JS-only shells (full build with Chrome installed); `FASTSEARCH_BROWSER_PREWARM=1` warms Chrome up at server start.
 
 ## How it works
+
+![How a request flows through mcp-open-fast-websearch: web_search, docs_search and the other tools](docs/assets/pipeline.png)
 
 ### Search resilience and ranking
 
@@ -429,6 +485,17 @@ The `tools/modelbench` crate holds the standalone model research (rerankers, emb
 ## Contributing
 
 Issues and pull requests are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md). Security reports: [`SECURITY.md`](SECURITY.md). Release notes: [`CHANGELOG.md`](CHANGELOG.md).
+
+## Support the project
+
+If this server saves you an API bill or a few browser tabs:
+
+- ⭐ **Star the repo** — stars help other agent builders discover key-free search.
+- 🐛 **Report breakage** — search HTML changes often; an issue with the engine name and a failing query is gold.
+- 🔧 **Contribute** — new keyless engines, docs platforms and benchmarks are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+- 📣 **Share your setup** — a link to this repo in your MCP config or a short post goes a long way.
+
+[![Star mcp-open-fast-websearch](https://img.shields.io/badge/⭐%20Star-mcp--open--fast--websearch-38bdf8?style=for-the-badge)](https://github.com/empatraai/mcp-open-fast-websearch/stargazers)
 
 ## License
 

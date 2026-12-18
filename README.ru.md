@@ -1,17 +1,45 @@
-# mcp-open-fast-websearch
+<p align="center">
+  <img src="docs/assets/banner.png" alt="mcp-open-fast-websearch — открытый веб-поиск без API-ключей для AI-агентов" width="100%">
+</p>
 
-[![CI](https://github.com/empatraai/mcp-open-fast-websearch/actions/workflows/ci.yml/badge.svg)](https://github.com/empatraai/mcp-open-fast-websearch/actions/workflows/ci.yml)
+<p align="center">
+  <a href="https://github.com/empatraai/mcp-open-fast-websearch/releases"><img src="https://img.shields.io/github/v/release/empatraai/mcp-open-fast-websearch?color=38bdf8" alt="Последний релиз"></a>
+  <a href="https://github.com/empatraai/mcp-open-fast-websearch/actions/workflows/ci.yml"><img src="https://github.com/empatraai/mcp-open-fast-websearch/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="Лицензия MIT"></a>
+  <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/Rust-1.93%2B-orange.svg" alt="Rust 1.93+"></a>
+  <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-2026--07--28-6f42c1.svg" alt="MCP 2026-07-28"></a>
+  <a href="#идея"><img src="https://img.shields.io/badge/API%20keys-none-10b981.svg" alt="Без API-ключей"></a>
+  <a href="https://github.com/empatraai/mcp-open-fast-websearch/stargazers"><img src="https://img.shields.io/github/stars/empatraai/mcp-open-fast-websearch?style=social" alt="GitHub stars"></a>
+</p>
 
-[English](README.md) · [Релизы](https://github.com/empatraai/mcp-open-fast-websearch/releases) · [MIT License](LICENSE)
+<h3 align="center">Открытый веб-поиск без API-ключей для AI-агентов — быстрый автономный MCP-сервер на Rust.</h3>
 
-**MCP-сервер открытого веб-поиска на Rust** (RU/EN-first): мульти-движковый веб-поиск, новости, Wikipedia, рекурсивный поиск по документации (нативные индексы платформ + глубокий поиск по самому сайту), Hugging Face, **arXiv**, **Telegram**, Wayback Machine и чтение страниц.
+<p align="center">
+  <a href="README.md">English</a> · <b>Русский</b> · <a href="docs/CLIENTS.md">Подключение Claude Code / Codex / Cursor / …</a> · <a href="https://github.com/empatraai/mcp-open-fast-websearch/releases">Релизы</a> · <a href="https://github.com/empatraai/mcp-open-fast-websearch/issues">Issues</a>
+</p>
 
-- Без API-ключей и платных сервисов.
-- Транспорты: **stdio** и **Streamable HTTP**.
-- MCP SDK: [`rmcp`](https://crates.io/crates/rmcp) 3.x (спецификация MCP **2026-07-28**, совместимость с 2025-11-25).
-- Структурированный вывод инструментов (`outputSchema`), tool annotations (`readOnlyHint`, `idempotentHint`, `openWorldHint`).
-- Кэш с TTL (память moka + диск), rate-gate и circuit-breaker по каждому движку, таймауты и fallback-цепочки.
-- Опциональные build-фичи: `rerank` — нативный локальный cross-encoder (int4, CPU), `vulkan` — GPU-бэкенд (wgpu: Metal/Vulkan/DX12), `browser` — JS-рендеринг через headless Chrome/Chromium по CDP.
+`mcp-open-fast-websearch` — это [Model Context Protocol](https://modelcontextprotocol.io) сервер, который даёт любому MCP-совместимому AI-клиенту (Claude Code, OpenAI Codex, Claude Desktop, Cursor, Cline, Continue, вашему агенту) веб-поиск в реальном времени, рекурсивный поиск по документации, arXiv, Hugging Face, Wikipedia, новости, публичный Telegram, Wayback Machine и устойчивое чтение страниц. Работает локально одним бинарником, **без API-ключей и платных сервисов**, с опциональным **нативным локальным реранкером** (CPU или GPU) и **JS-рендерингом в headless Chrome**.
+
+- 🔑 **Без API-ключей и платных сервисов** — только бесплатные движки (Bing, Brave, DuckDuckGo HTML, свой SearXNG, opt-in Mwmbl) и открытые API (Wikipedia, arXiv, Hugging Face, RSS, Wayback).
+- 🛡 **Отказоустойчивость** — hedged fan-out, RRF-слияние, circuit-breaker и rate-gate по каждому движку, умные ретраи с `Retry-After`.
+- 🧭 **Рекурсивный поиск по документации** — находит официальный сайт доков, определяет платформу (MkDocs, Sphinx, mdBook, WordPress, MediaWiki) и ищет внутри её индекса или через `llms-full.txt` / `llms.txt` / sitemap / краул.
+- 🧠 **Опциональный локальный реранкер** (`ru-reranker-edge-150m`, int4, ~95 МБ, CPU или GPU через wgpu) и 🌐 **JS-рендеринг** (headless Chrome через CDP).
+- ⚡ **Один статический Rust-бинарник**: транспорт **stdio** и **Streamable HTTP**, MCP SDK [`rmcp`](https://crates.io/crates/rmcp) 3.x (спецификация **2026-07-28**), структурированный вывод (`outputSchema`), аннотации инструментов и кэш с TTL.
+
+## Быстрый старт
+
+```bash
+# macOS / Linux — установка full-сборки (реранкер + GPU + JS-рендер) в ~/.local/bin
+curl -fsSL https://raw.githubusercontent.com/empatraai/mcp-open-fast-websearch/main/install.sh | sh
+
+# Claude Code
+claude mcp add --scope user websearch -- ~/.local/bin/mcp-open-fast-websearch --transport stdio
+
+# OpenAI Codex CLI
+codex mcp add websearch -- ~/.local/bin/mcp-open-fast-websearch --transport stdio
+```
+
+Не нужно вставлять ключи, поднимать Docker, Node или Python. Готовые бинарники для macOS (arm64 / Intel), Linux (x86_64 / arm64) и Windows x64 — в [Релизах](https://github.com/empatraai/mcp-open-fast-websearch/releases); настройка Claude Desktop, Cursor, Windsurf, Cline, Gemini CLI, OpenCode и HTTP-транспорта — в [`docs/CLIENTS.md`](docs/CLIENTS.md).
 
 ## Идея
 
@@ -22,6 +50,8 @@ AI-агенты ищут в вебе постоянно, но хорошие п�
 3. **Понимать актуальность.** Даты извлекаются из сниппетов и URL, распознаются относительные русские/английские обороты, а для «свежих» запросов автоматически включаются фильтры свежести и сортировка по дате.
 4. **Опциональный локальный интеллект.** Небольшой int4 cross-encoder переранжирует топ выдачи без внешнего сервиса (CPU, или GPU через wgpu, CPU-фолбек всегда); опциональный headless Chrome рендерит JS-only страницы, которые статическое извлечение не видит.
 5. **Оставаться чистыми и вежливыми.** Без API-ключей и платных тарифов, MIT-код, robots.txt соблюдается, rate-gate по каждому движку, без обхода капч и paywall.
+
+![Как проходит запрос через mcp-open-fast-websearch: web_search, docs_search и остальные инструменты](docs/assets/pipeline.png)
 
 ## Инструменты
 
@@ -132,29 +162,59 @@ AI-агенты ищут в вебе постоянно, но хорошие п�
 - Сортировка: `relevance | date`; `count` 1–100.
 - Возвращает: `arxiv_id`, `title`, `authors`, `published`, `updated`, `primary_category`, `categories`, `abs_url`, `pdf_url`, `comment`, `journal_ref`, `doi`, `summary`, `search_query`, `total_results`.
 
-## Сравнение с популярными open-source веб-поисками
+## Сравнение с keyless open-source веб-поисками
 
-Звёзды и лицензии на GitHub — на 18.12.2026. Все перечисленные проекты хороши по-своему; таблица о *форме* — что нужно запускать и что получает MCP-клиент.
+Только та же категория: открытые проекты, которые ищут в вебе **без API-ключей** (без платных поисковых API и обязательных ключей). Звёзды и лицензии — на 18.12.2026. Все они хороши по-своему; таблица о *форме* — что нужно запускать и что получает MCP-клиент.
 
-| Проект | Стек / лицензия | Ключи или инфраструктура | Что это | Чем отличается `mcp-open-fast-websearch` |
+| Проект | ★ | Стек / лицензия | Что это | На чём работает |
 |---|---|---|---|---|
-| [SearXNG](https://github.com/searxng/searxng) (~40.6k★) | Python, AGPL-3.0 | Свой инстанс (Docker/Python) или публичный | Метапоиск: веб-UI + JSON API поверх многих движков | Один MIT-бинарник, это MCP-сервер (без Docker и AGPL); плюс рекурсивный поиск по докам, инструменты arXiv/HF/Telegram, локальный реранкер, JS-рендер |
-| [Vane / Perplexica](https://github.com/ItzCrazyKns/Vane) (~38.6k★) | TypeScript, MIT | Docker + SearXNG + ключ LLM/Ollama | AI-движок ответов и ресёрча | LLM не требуется; отдаёт структурированные результаты по MCP, а не синтезированный ответ |
-| [Whoogle](https://github.com/benbusby/whoogle-search) (~11.5k★, archived) | Python, MIT | Свой инстанс | Прокси-UI для выдачи Google | Архивный; один движок; у нас — мультидвижок и нативный MCP |
-| [Firecrawl MCP](https://github.com/firecrawl/firecrawl-mcp-server) (~8.1k★) | JavaScript, MIT | `FIRECRAWL_API_KEY` (облако, кредиты) | MCP-сервер поиска/скрейпинга/краула | Без ключей и локально; поиск, знающий движки документации, вместо общего краула |
-| [Wigolo](https://github.com/KnockOutEZ/wigolo) (~5.7k★) | TypeScript | Node/Docker | Local-first поиск/fetch/crawl/ресёрч для кодинг-агентов | Один Rust-бинарник, без ключей; плюс docs-deep, arXiv, HF, Telegram |
-| [Exa MCP](https://github.com/exa-labs/exa-mcp-server) (~5.3k★) | TypeScript, MIT | `EXA_API_KEY` | Нейропоиск как MCP | Без ключей; бесплатные движки + опциональный локальный реранкер вместо хостингового нейроиндекса |
-| [OpenDeepSearch](https://github.com/sentient-agi/OpenDeepSearch) (~3.8k★) | Python | Ключ Serper или SearXNG; тяжёлые реранкеры | Поисковый reasoning-агент для LLM | Не агент, а инструменты; бесплатные движки; int4-реранкер ~95 МБ |
-| [Tavily MCP](https://github.com/tavily-ai/tavily-mcp) (~2.5k★) | TypeScript, MIT | `TAVILY_API_KEY` | Поисковый MCP-сервер | Без ключей |
-| [AnySearch MCP](https://github.com/anysearch-ai/anysearch-mcp-server) (~2.1k★) | Node | Анонимно (лимиты по IP) или `API_KEY` | Унифицированный поисковый MCP | Без квот по IP; локальные движки, нативные инструменты docs/arXiv/HF |
-| [Open-WebSearch](https://github.com/Aas-ee/open-webSearch) (~1.95k★) | TypeScript, Apache-2.0 | Node/npx или Docker; без ключей | Ближайший по духу: keyless мультидвижковый MCP (Bing/DDG/Brave/Exa/Sogou) + опциональный браузер | Один Rust-бинарник; рекурсивный поиск по докам, arXiv, HF, Telegram, локальный реранкер |
-| [Mwmbl](https://github.com/mwmbl/mwmbl) (~1.9k★) | Python, AGPL-3.0 | Свой краул/индекс | Открытая поисковая система со своим индексом | Используется как opt-in движок, не замена |
-| [duckduckgo-mcp-server](https://github.com/nickclyde/duckduckgo-mcp-server) (~1.6k★) | Python, MIT | Python/uvx | MCP только по DuckDuckGo | Мультидвижок с failover и ещё шесть инструментов |
-| [mcp-searxng](https://github.com/ihor-sokoliuk/mcp-searxng) (~1.4k★) | TypeScript, MIT | Нужен запущенный SearXNG | MCP-обёртка над SearXNG | Инстанс SearXNG не обязателен (его URL можно добавить через `FASTSEARCH_SEARXNG_URL`) |
+| [SearXNG](https://github.com/searxng/searxng) | 40.6k | Python, AGPL-3.0 | Метапоиск: веб-UI + JSON API поверх 70+ движков | Свой инстанс (Docker/Python) или публичный |
+| [Vane / Perplexica](https://github.com/ItzCrazyKns/Vane) | 38.6k | TypeScript, MIT | AI-движок ответов и ресёрча поверх SearXNG + LLM | Docker + SearXNG + LLM (локальная Ollama или ключ) |
+| [Whoogle](https://github.com/benbusby/whoogle-search) (archived) | 11.5k | Python, MIT | Прокси-UI для выдачи Google | Свой инстанс |
+| [Wigolo](https://github.com/KnockOutEZ/wigolo) | 5.7k | TypeScript | Keyless MCP для поиска, fetch, краула и ресёрча кодинг-агентами: 18 адаптеров, rank fusion, опциональный on-device реранкер | Node/Docker |
+| [AnySearch MCP](https://github.com/anysearch-ai/anysearch-mcp-server) | 2.06k | Node, Apache-2.0 | Унифицированный keyless-поиск как MCP (анонимный тир с лимитами по IP; ключ опционален) | npx / Node |
+| [Open-WebSearch](https://github.com/Aas-ee/open-webSearch) | 1.95k | TypeScript, Apache-2.0 | Keyless мультидвижковый MCP/CLI/демон (Bing, DuckDuckGo, Brave, Exa, Sogou) + Playwright-браузер | Node/npx или Docker |
+| [Mwmbl](https://github.com/mwmbl/mwmbl) | 1.9k | Python, AGPL-3.0 | Открытая поисковая система со своим краулом и индексом | Свой инстанс или публичный |
+| [duckduckgo-mcp-server](https://github.com/nickclyde/duckduckgo-mcp-server) | 1.6k | Python, MIT | MCP-сервер только по DuckDuckGo | Python/uvx |
+| [mcp-searxng](https://github.com/ihor-sokoliuk/mcp-searxng) | 1.4k | TypeScript, MIT | MCP-обёртка над вашим SearXNG | Запущенный SearXNG + Node |
+| [crw](https://github.com/fastcrw/crw) | 1.4k | Rust, AGPL-3.0 | Scraper/краулер/поисковый API с MCP-сервером (self-hosted; облачный тир — с ключом) | Свой бинарник или облако |
+| [web-search-mcp](https://github.com/mrkrsl/web-search-mcp) | 1.2k | TypeScript, MIT | Локальный keyless-поиск как MCP: Bing → Brave → DuckDuckGo через браузер | Node + Chromium/Firefox |
+| [kindly-web-search-mcp-server](https://github.com/Shelpuk-AI-Technology-Consulting/kindly-web-search-mcp-server) | 408 | Python, MIT | Поиск + извлечение контента как MCP (сначала SearXNG; ключи Serper/Tavily опциональны) | Python/Docker |
+| [free-search-mcp](https://github.com/sweetcornna/free-search-mcp) | 208 | Rust, MIT | Один бинарник, keyless MCP: `search`, `exec`, `ask` + scholarly/arXiv-инструменты | Rust-бинарник |
+| [mcpsurfr](https://github.com/nkapila6/mcpsurfr) | 153 | Python, MIT | Поисковый MCP с локальным реранкингом на вашей машине | Python/Docker |
+| [one-search-mcp](https://github.com/yokingma/one-search-mcp) | 149 | TypeScript, MIT | Мультипровайдерный поиск/скрейпинг как MCP (DuckDuckGo, Bing, SearXNG; Tavily опционален) | Node/Docker |
 
-**В чём мы сильнее:** один бинарник без ключей (не нужны Node, Docker, Python или API-ключи); широта инструментов (рекурсивный поиск по документации, arXiv, Hugging Face, Telegram, Wayback, устойчивый `read_page`); встроенные hedged failover, RRF, ретраи и circuit breaker; опциональный локальный int4-реранкер на CPU или GPU; опциональный JS-рендер; приоритет RU/EN.
+### Ближайшие keyless MCP-серверы рядом
 
-**В чём честно слабее:** нет собственного веб-индекса — опираемся на HTML/API бесплатных движков, которые могут меняться и ограничивать частоту; нет LLM-синтеза ответов и research-агента (это задача клиента); проект молодой, сообщество меньше, чем у SearXNG; нет прямого head-to-head замера задержек против проектов выше, потому что большинству из них для запуска нужны Docker/SearXNG, API-ключи или LLM. Сравнение опирается на задокументированные возможности, лицензии, активность репозиториев и собственный набор тестов ниже.
+| | `mcp-open-fast-websearch` | Open-WebSearch | Wigolo | free-search-mcp | duckduckgo-mcp-server | mcp-searxng |
+|---|---|---|---|---|---|---|
+| Один бинарник, без Node/Docker/Python | ✅ Rust (~19 МБ) | — Node/npx | — Node/Docker | ✅ Rust | — Python/uvx | — Node + SearXNG |
+| Мультидвижок + failover / слияние рангов | ✅ 5 движков | ✅ | ✅ 18 адаптеров | ✅ 3 движка | — только DuckDuckGo | ✅ через SearXNG |
+| Рекурсивный поиск по докам (платформы, `llms.txt`, sitemap, краул) | ✅ | — | — обычный краул | — | — | — |
+| arXiv + Hugging Face + Telegram + Wayback + `read_page` | ✅ | — | — | arXiv/scholar | — | — |
+| Локальный нейрореранкер | ✅ int4, CPU/GPU | — | ✅ on-device модель | — | — | — |
+| JS-рендеринг в headless-браузере | ✅ системный Chrome, пул вкладок | ✅ Playwright | ✅ | ✅ Playwright-fallback | — | — |
+| RU/EN-first | ✅ | — | — | — | — | — |
+
+`✅` / `—` — то, что проект заявляет в своём репозитории на 18.12.2026 (— = не заявлено; смотрите их документацию).
+
+**Что отличает этот сервер**
+
+- **Один MIT-бинарник, больше ничего ставить не нужно.** Без Node, Docker, Python и инстанса SearXNG — скачал, прописал в MCP-клиент, работает. `free-search-mcp` — второй однобинарный Rust-MCP в этом списке; наш — MIT и с 9 инструментами.
+- **Девять инструментов на одной поверхности.** Веб-поиск, рекурсивный поиск по докам, arXiv, Hugging Face, Telegram, Wikipedia, новости, Wayback и устойчивый `read_page` — ни один другой keyless-проект из списка не совмещает docs-deep, arXiv/HF и чтение страниц с цепочкой fallback'ов.
+- **Docs-native поиск.** Определение платформы (MkDocs, Sphinx, mdBook, WordPress, MediaWiki), нативные индексы, `llms-full.txt` / `llms.txt`, sitemap + `robots.txt`, ограниченный краул, опциональный JS-рендер JS-only страниц.
+- **Отказоустойчивость встроена.** Hedged fan-out (Bing → Brave → SearXNG → DDG → Mwmbl), RRF, circuit breaker по движкам, rate-gate, ретраи с учётом `Retry-After`, опциональный `thorough`-режим.
+- **Опциональный локальный интеллект на Rust.** int4 cross-encoder (`ru-reranker-edge-150m`, ~95 МБ) на CPU или GPU через wgpu с обязательным CPU-фолбеком; BM25F-ранжирование вообще без модели.
+- **RU/EN-first.** Русский и английский стемминг, даты, свежесть, локали и источники.
+
+**Где другие могут подойти лучше**
+
+- Веб-UI с 70+ движками в своём инстансе → **SearXNG**.
+- Синтезированные ответы / глубокий ресёрч с LLM → **Vane / Perplexica**, **Wigolo**.
+- Собственный веб-индекс → **Mwmbl**.
+- Крошечный MCP под один движок → **duckduckgo-mcp-server**, **mcp-searxng**.
+- Python-стек с локальным реранком → **mcpsurfr**; общий scrape/crawl API → **crw**.
+- И честно: у нас нет собственного индекса и LLM-синтеза ответов, проект молодой (сообщество меньше, чем у SearXNG), а прямого head-to-head замера задержек против проектов выше нет — им нужны разные стеки и настройки. Сравнение опирается на репозитории на 18.12.2026 и на набор тестов ниже.
 
 ### Тесты и бенчмарки
 
@@ -449,3 +509,14 @@ cargo run --release -- web-cand  # выбор единственной муль�
 - Brave требует `Referer` со страницы поиска, иначе cloak-эндпоинт отдаёт interstitial вместо `302` — движок всегда передаёт URL выполненного поиска; при пейджинге (`offset=`) ссылки второй страницы разрешаются с `Referer` этой же страницы.
 - JS-рендеринг (`--features browser`) требует установленный системный Chrome/Chromium и локальный CDP; это самая тяжёлая стадия: первый рендер включает запуск Chrome (~0.8–1.0 с; при `FASTSEARCH_BROWSER_PREWARM=1` он прогревается заранее при старте сервера), последующие рендеры — ~0.1–0.3 с на страницу. В `auto` рендер включается только для JS-shell/пустых страниц, в `docs_deep` — не более `FASTSEARCH_BROWSER_MAX_RENDERS` страниц и не в последние 2 с дедлайна. Рендер не обходит paywall/капчи; если браузер недоступен или упал, запрос деградирует к статическому HTML → Wayback → Jina.
 - Страницы, полностью закрытые Cloudflare/капчей или требующие логина, не читаются ни статически, ни через headless Chrome; `read_page` в этом случае возвращает пустой контент с `via: "none"`.
+
+## Поддержать проект
+
+Если сервер сэкономил вам счёт за API или пару вкладок браузера:
+
+- ⭐ **Поставьте звезду репозиторию** — звёзды помогают другим разработчикам агентов находить keyless-поиск.
+- 🐛 **Сообщайте о поломках** — HTML поисковиков часто меняется; issue с названием движка и упавшим запросом бесценен.
+- 🔧 **Контрибьютьте** — новые keyless-движки, платформы документации и бенчмарки приветствуются; см. [CONTRIBUTING.md](CONTRIBUTING.md).
+- 📣 **Расскажите о своём сетапе** — ссылка на репозиторий в MCP-конфиге или короткий пост очень помогают.
+
+[![Star mcp-open-fast-websearch](https://img.shields.io/badge/⭐%20Star-mcp--open--fast--websearch-38bdf8?style=for-the-badge)](https://github.com/empatraai/mcp-open-fast-websearch/stargazers)
