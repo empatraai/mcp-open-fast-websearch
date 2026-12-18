@@ -4,10 +4,11 @@
 //! `div.snippet[data-type="web"]` cards with a `<cite class="snippet-url">`
 //! breadcrumb and an optional `<span class="t-secondary">` age label. Result
 //! links are cloaked behind `/go/v1/<token>`; sending the search page URL as
-//! `Referer` makes the cloak answer `302 Location: <target>` in ~1s, so the
-//! top results are resolved concurrently over HTTP/2 with a bounded budget.
-//! Slow/unresolved tokens fall back to a best-effort URL rebuilt from the
-//! `<cite>` breadcrumb (and translated results expose `a.show-original`).
+//! `Referer` makes the cloak answer `302 Location: <target>` in ~0.5s, so the
+//! selected results are resolved concurrently with a bounded budget. A token
+//! that does not resolve is NOT replaced by a URL rebuilt from the semantic
+//! `<cite>` breadcrumb (that fabricated non-existent paths) — such a card is
+//! dropped, while translated results still expose `a.show-original` directly.
 //!
 //! Freshness filters (`tf=`): `pd` day, `pw` week, `pm` month, `py` year.
 //! Paging: `offset=` is the 0-based page index (20 web cards per page).
@@ -77,11 +78,16 @@ fn is_slug(segment: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~' | '/' | '%'))
 }
 
-/// Rebuild a URL from Brave's `<cite>` breadcrumb, e.g.
+/// Rebuild a URL from an old-style Brave `<cite>` breadcrumb, e.g.
 /// `https://fastapi.tiangolo.com › ru  › tutorial  › dependencies`
 /// → `https://fastapi.tiangolo.com/ru/tutorial/dependencies`.
-/// Localized labels ("база знаний", "главная", ...) are not URL slugs and are
-/// skipped, so the result is best-effort (only a fallback path).
+///
+/// Brave also renders *semantic* breadcrumbs ("site › section › page title")
+/// when the path is long or the query is translated. Rebuilding a URL from
+/// those invents paths that do not exist (`reddit.com/r/rust` for a post,
+/// `udemy.com/development` for a course), so a breadcrumb containing any
+/// non-slug segment is rejected: the caller drops the card instead of
+/// returning a fabricated link.
 pub fn url_from_breadcrumb(text: &str) -> String {
     let cleaned = normalize_ws(text);
     let mut parts = cleaned.split('›');
@@ -96,7 +102,7 @@ pub fn url_from_breadcrumb(text: &str) -> String {
     let mut path: Vec<String> = Vec::new();
     for segment in parts {
         let segment = segment.trim().trim_matches('/');
-        if segment.is_empty() || segment.contains(' ') {
+        if segment.is_empty() {
             continue;
         }
         let lower = segment.to_ascii_lowercase();
@@ -104,7 +110,7 @@ pub fn url_from_breadcrumb(text: &str) -> String {
             continue;
         }
         if !is_slug(segment) {
-            continue;
+            return String::new();
         }
         path.push(segment.to_string());
     }
@@ -445,12 +451,25 @@ mod tests {
             url_from_breadcrumb("https://github.com › tokio-rs › tokio"),
             "https://github.com/tokio-rs/tokio"
         );
-        // Localized breadcrumb labels are skipped, host is kept.
+        // Semantic breadcrumbs (localized labels / page titles) are rejected:
+        // rebuilding them would fabricate non-existent URLs.
+        assert_eq!(
+            url_from_breadcrumb(
+                "https://blog.jetbrains.com › home › rustrover › how to learn rust in 2026: a complete beginner’s guide"
+            ),
+            ""
+        );
+        assert_eq!(
+            url_from_breadcrumb(
+                "https://reddit.com › r/rust › what do you think is the best way to learn rust?"
+            ),
+            ""
+        );
         assert_eq!(
             url_from_breadcrumb(
                 "https://purpleschool.ru › база знаний › python › функции в python"
             ),
-            "https://purpleschool.ru/python"
+            ""
         );
         assert_eq!(url_from_breadcrumb("no link here"), "");
     }

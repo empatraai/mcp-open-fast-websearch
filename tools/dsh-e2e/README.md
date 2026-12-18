@@ -51,7 +51,7 @@ HTML
   reads the key from the user's local `~/.dsh/.credentials.yaml` and exports
   it to that process only; the key is never printed or written into logs.
 - The isolated cache directory keeps stale results from older server builds
-  out of new test runs (the disk cache key does not include the query-builder
-  version).
+  out of new test runs (in addition, the disk cache key carries a
+  `CACHE_KEY_VERSION` prefix that is bumped when the payload meaning changes).
 - Tool results are nested as a JSON string under `"result"` in each
   `tool_result` event; `summarize.py` parses it.

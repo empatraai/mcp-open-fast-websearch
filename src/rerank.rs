@@ -1711,6 +1711,9 @@ pub struct RerankReport {
 struct EngineSlot {
     loaded: Mutex<Option<Arc<Reranker>>>,
     busy: AtomicBool,
+    /// Serializes cold loads (startup prewarm vs. the first request) so the
+    /// model is parsed and the GPU initialized only once.
+    load_lock: tokio::sync::Mutex<()>,
 }
 
 /// Releases the per-model busy flag on drop, so a cancelled request future
@@ -1731,6 +1734,7 @@ fn slot(kind: ModelKind) -> &'static EngineSlot {
         Box::leak(Box::new(EngineSlot {
             loaded: Mutex::new(None),
             busy: AtomicBool::new(false),
+            load_lock: tokio::sync::Mutex::const_new(()),
         }))
     })
 }
@@ -1750,6 +1754,15 @@ async fn loaded_engine(client: &reqwest::Client, kind: ModelKind) -> Result<Arc<
             return Ok(engine.clone());
         }
     }
+    // A startup prewarm and the first request can race here; serialize cold
+    // loads so the weights are parsed and the GPU initialized only once.
+    let _loading = s.load_lock.lock().await;
+    {
+        let guard = s.loaded.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(engine) = guard.as_ref() {
+            return Ok(engine.clone());
+        }
+    }
     ensure_model(client, kind).await?;
     let engine = tokio::task::spawn_blocking(move || Reranker::load(kind))
         .await
@@ -1757,6 +1770,45 @@ async fn loaded_engine(client: &reqwest::Client, kind: ModelKind) -> Result<Arc<
     let engine = Arc::new(engine);
     let mut guard = s.loaded.lock().unwrap_or_else(|e| e.into_inner());
     Ok(guard.get_or_insert_with(|| engine.clone()).clone())
+}
+
+/// Start loading the rerank model (and, with the `vulkan` feature, the GPU
+/// backend) in the background at server startup so the first search does not
+/// pay the cold-load cost (~1.5–2 s on Apple M4). Enabled whenever
+/// `FASTSEARCH_RERANK` is not `off`; set `FASTSEARCH_RERANK_PREWARM=0|off|
+/// false|no` to disable.
+pub fn maybe_prewarm() {
+    let mode = mode_from_env();
+    if mode == RerankMode::Off {
+        return;
+    }
+    let disabled = matches!(
+        std::env::var("FASTSEARCH_RERANK_PREWARM")
+            .ok()
+            .as_deref()
+            .map(|v| v.trim().to_ascii_lowercase())
+            .as_deref(),
+        Some("0" | "off" | "false" | "no")
+    );
+    if disabled {
+        return;
+    }
+    tokio::spawn(async move {
+        let kind = match mode_from_env() {
+            RerankMode::Auto => ModelKind::for_lang("ru"),
+            RerankMode::Fixed(kind) => kind,
+            RerankMode::Off => return,
+        };
+        let started = Instant::now();
+        match loaded_engine(crate::http::client("en"), kind).await {
+            Ok(engine) => eprintln!(
+                "[fastsearch] rerank prewarmed in {} ms: {}",
+                started.elapsed().as_millis(),
+                engine.report_label()
+            ),
+            Err(err) => eprintln!("[fastsearch] rerank prewarm failed: {err:#}"),
+        }
+    });
 }
 
 /// Text of a search result as seen by the reranker (title + short snippet).

@@ -31,7 +31,7 @@ const LYZEM_PAGE_SIZE: u32 = 25;
 const SOURCE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
 
 fn clean(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    crate::clean::clean_text(text)
 }
 
 /// `FASTSEARCH_DISABLE_ENGINES=lyzem,tgramsearch` skips a Telegram source
@@ -126,7 +126,13 @@ pub fn parse_lyzem_html(html: &str, source: &str) -> Vec<SearchResult> {
             .next()
             .map(|node| clean(&node.text().collect::<String>()))
             .unwrap_or_default();
-        let mut snippet = description;
+        if crate::clean::looks_like_spam(&title) || crate::clean::looks_like_spam(&description) {
+            continue;
+        }
+        // Channel descriptions often end with an ad block ("Купить рекламу
+        // https://telega.in/...", "Реклама/сотрудничество ... ?direct").
+        let mut snippet =
+            crate::clean::truncate_chars(&crate::clean::strip_promo(&description), 280);
         let mut result_source = None;
         let is_post = kind == "post" || kind == "message";
         if is_post {
@@ -149,6 +155,9 @@ pub fn parse_lyzem_html(html: &str, source: &str) -> Vec<SearchResult> {
         }
         if snippet.is_empty() && kind == "channel" {
             snippet = "Telegram channel".to_string();
+        }
+        if crate::clean::looks_like_junk_title(&title) {
+            continue;
         }
         out.push(SearchResult {
             title,
@@ -194,18 +203,25 @@ pub fn parse_tgram_html(html: &str) -> Vec<SearchResult> {
             .next()
             .map(|node| clean(&node.text().collect::<String>()))
             .unwrap_or_default();
+        if crate::clean::looks_like_spam(&name)
+            || crate::clean::looks_like_spam(&description)
+            || crate::clean::looks_like_junk_title(&name)
+        {
+            continue;
+        }
         let categories = item
             .select(&cat_sel)
             .next()
             .map(|node| clean(&node.text().collect::<String>()))
             .unwrap_or_default();
-        let mut snippet = description;
+        let mut snippet = crate::clean::strip_promo(&description);
         if !categories.is_empty() {
             if !snippet.is_empty() {
                 snippet.push_str(" · ");
             }
             snippet.push_str(&categories);
         }
+        snippet = crate::clean::truncate_chars(&snippet, 280);
         out.push(SearchResult {
             title: name,
             url: format!("https://tgramsearch.com{href}"),
@@ -456,6 +472,38 @@ mod tests {
         );
         assert_eq!(results[0].stats.as_deref(), Some("123323 subscribers"));
         assert_eq!(results[0].engine, "telegram:tgramsearch");
+    }
+
+    #[test]
+    fn cleans_promo_spam_and_junk_titles() {
+        let html = r#"
+          <ul class="search-results">
+            <li class="search-result">
+              <div class="search-result-type-wrapper" title="channel"><span>channel</span></div>
+              <div class="search-result-info">
+                <p class="search-result-title"><a href="https://t.me/kiber_potok">КиберПоток</a></p>
+                <p class="search-result-descr">Полезные нейросети. Реклама/сотрудничество https://t.me/kiber_potok?direct Купить рекламу https://telega.in/c/kiber #ИИ</p>
+              </div>
+            </li>
+            <li class="search-result">
+              <div class="search-result-type-wrapper" title="channel"><span>channel</span></div>
+              <div class="search-result-info">
+                <p class="search-result-title"><a href="https://t.me/spam_shop">Спам-канал</a></p>
+                <p class="search-result-descr">Купить закладки амфетамин в Москве, доставка</p>
+              </div>
+            </li>
+            <li class="search-result">
+              <div class="search-result-type-wrapper" title="channel"><span>channel</span></div>
+              <div class="search-result-info">
+                <p class="search-result-title"><a href="https://t.me/hexchan">656e74726f7079</a></p>
+                <p class="search-result-descr">Описание</p>
+              </div>
+            </li>
+          </ul>"#;
+        let results = parse_lyzem_html(html, "lyzem");
+        assert_eq!(results.len(), 1, "spam and hex-title cards are dropped");
+        assert_eq!(results[0].title, "КиберПоток");
+        assert_eq!(results[0].snippet, "Полезные нейросети.");
     }
 
     #[test]

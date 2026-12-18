@@ -37,10 +37,10 @@ pub fn parse(payload: &Value, lang: &str) -> Vec<SearchResult> {
             continue;
         }
         let snippet = strip_tags(item.get("snippet").and_then(Value::as_str).unwrap_or(""));
-        let url = format!(
+        let url = crate::clean::clean_url(&format!(
             "https://{lang}.wikipedia.org/wiki/{}",
             title.replace(' ', "_")
-        );
+        ));
         out.push(SearchResult {
             title: title.to_string(),
             url,

@@ -151,17 +151,13 @@ pub fn parse_mkdocs(
             .and_then(Value::as_str)
             .unwrap_or("")
             .trim_start_matches('/');
-        let title = doc
-            .get("title")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        let body = doc
-            .get("text")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
+        let title =
+            crate::clean::clean_text(doc.get("title").and_then(Value::as_str).unwrap_or(""));
+        // MkDocs / Material stores page text with HTML markup (`<p>`,
+        // `<code>`, ...). Left in, tags pollute both BM25 tokens and snippets;
+        // strip them before indexing.
+        let raw_body = doc.get("text").and_then(Value::as_str).unwrap_or("");
+        let body = crate::clean::clean_text(&strip_tags_re().replace_all(raw_body, " "));
         if title.is_empty() {
             continue;
         }

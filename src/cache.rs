@@ -6,6 +6,10 @@ use std::time::Duration;
 use moka::future::Cache;
 use serde_json::Value;
 
+/// Bumped whenever the meaning or shape of cached payloads changes, so a
+/// stale disk entry from an older build is ignored instead of served.
+const CACHE_KEY_VERSION: &str = "3";
+
 fn cache_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("FASTSEARCH_CACHE_DIR") {
         return PathBuf::from(dir);
@@ -42,6 +46,11 @@ impl TtlCache {
     pub fn make_key(parts: &[&str]) -> String {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        // The schema version prefixes every key: entries written by a build
+        // with a different payload shape or query semantics must never be
+        // served after an upgrade.
+        CACHE_KEY_VERSION.hash(&mut hasher);
+        "\u{1f}".hash(&mut hasher);
         parts.join("\u{1f}").hash(&mut hasher);
         format!("{:016x}", hasher.finish())
     }

@@ -162,6 +162,60 @@ AI-агенты ищут в вебе постоянно, но хорошие п�
 - Сортировка: `relevance | date`; `count` 1–100.
 - Возвращает: `arxiv_id`, `title`, `authors`, `published`, `updated`, `primary_category`, `categories`, `abs_url`, `pdf_url`, `comment`, `journal_ref`, `doi`, `summary`, `search_query`, `total_results`.
 
+## Как результаты выглядят в чате
+
+Каждый инструмент возвращает **два представления одного и того же ответа**:
+
+- **`structuredContent`** — типизированный JSON-документ по `outputSchema`
+  инструмента (программные вызыватели, PTC-режим, валидация схем);
+- **один `text`-блок** — компактный Markdown: именно его читает модель и
+  показывает чат-интерфейс пользователю.
+
+Реальный вызов `web_search` (`count: 3`) в транскрипте выглядит так:
+
+```markdown
+**web_search** «rust async runtime» — 3 results · 2.5 s
+lang: en · engines: brave
+
+1. [The Async Ecosystem - Asynchronous Programming in Rust](https://rust-lang.github.io/async-book/08_ecosystem/00_chapter.html) — rust-lang.github.io · brave
+   Popular Async Runtimes: Tokio: A popular async ecosystem with HTTP, gRPC, and tracing frameworks. async-std: A crate that provides asynchronous counterparts to standard library components.
+
+2. [The State of Async Rust: Runtimes | corrode Rust Consulting](https://corrode.dev/blog/async/) — corrode.dev · 2026-07-30 · brave
+   But to label Tokio merely as a runtime would be an understatement. Tokio stands as Rust’s canonical async runtime.
+
+3. [Tokio - An asynchronous Rust runtime](https://tokio.rs/) — tokio.rs · brave
+   Tokio is a runtime for writing reliable asynchronous applications with Rust. It provides async I/O, networking, scheduling, timers, and more.
+
+Engines failed: bing: empty SERP (no result cards; possible soft block)
+```
+
+Почему именно такой макет:
+
+- **нумерованные результаты** — модель может сослаться на «результат 2», а
+  пользователь быстро сканирует список;
+- **заголовок — это ссылка** (`[title](url)`); пробелы и скобки в URL
+  кодируются, поэтому википедийные ссылки вида `(disambiguation)` не ломаются;
+- **одна строка метаданных на результат**: `домен · источник · дата · движок ·
+  статистика` (пустые поля просто опускаются);
+- **сниппет** схлопывается в одну строку и обрезается до 240 символов;
+- **шапка** содержит число результатов, время, язык, свежесть/сортировку,
+  сработавшие движки, модель и время реранка, а также `cached` при ответе из
+  TTL-кэша;
+- **частичные сбои** идут в конце блока (`Engines failed: …` / `Sources failed: …`),
+  чтобы модель видела, что ответ неполный и кто именно отказал;
+- `read_page` отдаёт `# Заголовок`, затем `url · via: direct · text/html · N chars`,
+  затем сам чистый текст;
+- `arxiv` показывает `[PDF]` рядом со ссылкой на абстракт, авторов, дату,
+  категории и аннотацию; `hf_search` сжимает статистику
+  (`16.7M downloads · 1.1k likes`); `wayback` форматирует метки времени
+  (`2026-12-18 02:04:54`) и сортирует новые снимки первыми.
+
+Для тех же результатов Markdown-блок примерно на треть меньше JSON — больше
+контекстного окна остаётся на полезную работу. Копия в `structuredContent`
+всегда остаётся полным типизированным документом. Переменная
+`FASTSEARCH_OUTPUT=json` возвращает в текстовый блок сырой JSON (для старых
+клиентов, которые парсят текст).
+
 ## Сравнение с keyless open-source веб-поисками
 
 Только та же категория: открытые проекты, которые ищут в вебе **без API-ключей** (без платных поисковых API и обязательных ключей). Звёзды и лицензии — на 18.12.2026. Все они хороши по-своему; таблица о *форме* — что нужно запускать и что получает MCP-клиент.
@@ -389,6 +443,7 @@ mcp-open-fast-websearch --transport streamable-http --host 127.0.0.1 --port 8383
 | `FASTSEARCH_RERANK_TOP` | `12` | сколько верхних результатов оценивает реранкер (2–30) |
 | `FASTSEARCH_RERANK_TIMEOUT_MS` | `800` | таймаут стадии; при превышении порядок движка сохраняется |
 | `FASTSEARCH_RERANK_WAIT_MS` | `250` | сколько ждать занятую модель другого запроса (0 = сразу пропустить стадию) |
+| `FASTSEARCH_RERANK_PREWARM` | вкл., если `FASTSEARCH_RERANK` не `off` | загружает модель реранкера (и GPU-бэкенд) при старте сервера, чтобы первый поиск не платил за холодную загрузку (~1.5–2 с на M4); `0 \| off \| false \| no` — отключить |
 | `FASTSEARCH_RERANK_INT4` | `all` | `all \| weights \| off` — int4-реквантование Q8_0 весов при загрузке (CPU: Q4_K/Q5_0; GPU всегда int4) |
 | `FASTSEARCH_RERANK_GPU` | вкл. | `--features vulkan`: `off \| cpu` отключает GPU-бэкенд (CPU-фолбек всегда) |
 | `FASTSEARCH_MODEL_DIR` | `~/.cache/fastsearch/models` | каталог моделей реранкера |
@@ -403,6 +458,7 @@ mcp-open-fast-websearch --transport streamable-http --host 127.0.0.1 --port 8383
 | `FASTSEARCH_BROWSER_NO_SANDBOX` | — | `1 \| on \| true \| yes` — запускать Chrome с `--no-sandbox` (для root/контейнеров) |
 | `FASTSEARCH_BROWSER_TRACE` | — | `1` — логировать ошибки рендера в stderr |
 | `FASTSEARCH_CHROME_PATH` / `CHROME` | авто-детект | путь к исполняемому файлу Chrome/Chromium (если файл существует) |
+| `FASTSEARCH_OUTPUT` | `markdown` | формат текстового блока `content`: `markdown` (компактный вывод для чата) \| `json` (сырой JSON-документ; `structuredContent` всегда JSON) |
 
 ## Архитектура
 

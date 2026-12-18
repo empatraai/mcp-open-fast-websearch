@@ -28,7 +28,11 @@ fn usage() -> String {
          FASTSEARCH_CACHE_TTL       cache TTL in seconds (default 900)\n  \
          FASTSEARCH_CACHE_DIR       cache directory (default ~/.cache/fastsearch)\n  \
          FASTSEARCH_ENGINE_TIMEOUT  per-engine timeout seconds (default 6.0)\n  \
-         FASTSEARCH_IGNORE_ROBOTS   set to 1 to skip robots.txt checks in read_page",
+         FASTSEARCH_IGNORE_ROBOTS   set to 1 to skip robots.txt checks in read_page\n  \
+         FASTSEARCH_RERANK          local rerank policy: off (default) | auto | edge | mmarco | lupe\n  \
+         FASTSEARCH_RERANK_PREWARM  set to 0 to skip loading the rerank model at startup\n  \
+         FASTSEARCH_BROWSER         JS render policy: auto (default) | on | off\n  \
+         FASTSEARCH_OUTPUT          text content block format: markdown (default) | json",
         fastsearch_rs::VERSION
     )
 }
@@ -117,6 +121,10 @@ async fn main() -> anyhow::Result<()> {
     // Opt-in: FASTSEARCH_BROWSER_PREWARM=1 launches headless Chrome ahead of
     // the first render (no-op without `--features browser`).
     fastsearch_rs::browser::maybe_prewarm();
+    // Loads the local rerank model ahead of the first search when
+    // FASTSEARCH_RERANK is enabled (no-op without `--features rerank`).
+    #[cfg(feature = "rerank")]
+    fastsearch_rs::rerank::maybe_prewarm();
     match cli.transport.as_str() {
         "streamable-http" => run_http(&cli.host, cli.port).await,
         _ => run_stdio().await,

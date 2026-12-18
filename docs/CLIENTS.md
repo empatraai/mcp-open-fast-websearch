@@ -11,7 +11,7 @@ for the most common clients.
 curl -fsSL https://raw.githubusercontent.com/empatraai/mcp-open-fast-websearch/main/install.sh | sh
 
 # check it works:
-mcp-open-fast-websearch --version      # mcp-open-fast-websearch 1.0.0
+mcp-open-fast-websearch --version      # mcp-open-fast-websearch 1.0.1
 command -v mcp-open-fast-websearch     # e.g. /Users/<you>/.local/bin/mcp-open-fast-websearch
 ```
 

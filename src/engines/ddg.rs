@@ -33,7 +33,11 @@ pub fn decode_uddg(href: &str) -> String {
     };
     let rest = &href[pos + 5..];
     let encoded = rest.split('&').next().unwrap_or("");
-    form_urlencoded::parse(encoded.as_bytes())
+    // `form_urlencoded::parse` expects `key=value`; the encoded target URL
+    // contains no literal `=`, so give it a dummy key instead of passing the
+    // URL as a bare key (which used to decode to an empty string).
+    let keyed = format!("u={encoded}");
+    form_urlencoded::parse(keyed.as_bytes())
         .next()
         .map(|(_, v)| v.into_owned())
         .unwrap_or_default()
@@ -62,15 +66,20 @@ pub fn parse(html: &str) -> Vec<SearchResult> {
         if title.is_empty() || url.is_empty() {
             continue;
         }
+        // DuckDuckGo ads are wrapped as `duckduckgo.com/y.js?ad_domain=...`;
+        // they are sponsored placements, not organic results.
+        if url.contains("duckduckgo.com/y.js") || url.contains("ad_domain=") {
+            continue;
+        }
         let snippet: String = body
             .select(&snippet_sel)
             .next()
             .map(|node| node.text().collect())
             .unwrap_or_default();
         out.push(SearchResult {
-            title,
-            url,
-            snippet: snippet.trim().to_string(),
+            title: crate::clean::clean_text(&title),
+            url: crate::clean::clean_url(&url),
+            snippet: crate::clean::clean_text(&snippet),
             engine: "ddg".to_string(),
             published: None,
             source: None,
@@ -114,4 +123,42 @@ pub async fn search(_client: &reqwest::Client, query: &str, opts: &EngineOpts) -
     let mut results = parse(&body);
     results.truncate(opts.count as usize);
     Ok(results)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MIXED: &str = r#"
+      <div class="results">
+        <div class="result result--ad">
+          <div class="result__body">
+            <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fduckduckgo.com%2Fy.js%3Fad_domain%3Dudemy.com%26ad_provider%3Dbingv7aa">Rust course ad</a>
+            <a class="result__snippet">Sponsored</a>
+          </div>
+        </div>
+        <div class="result">
+          <div class="result__body">
+            <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Frust-lang.org%2Flearn%2F&amp;rut=abc">Learn Rust &amp; more</a>
+            <a class="result__snippet">The Rust book &amp; examples</a>
+          </div>
+        </div>
+      </div>"#;
+
+    #[test]
+    fn decodes_uddg_and_skips_ad_results() {
+        let results = parse(MIXED);
+        assert_eq!(results.len(), 1, "ad card must be filtered out");
+        assert_eq!(results[0].title, "Learn Rust & more");
+        assert_eq!(results[0].url, "https://rust-lang.org/learn/");
+        assert_eq!(results[0].snippet, "The Rust book & examples");
+        assert_eq!(
+            decode_uddg("//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2F&rut=x"),
+            "https://example.com/"
+        );
+        assert_eq!(
+            decode_uddg("https://example.org/a"),
+            "https://example.org/a"
+        );
+    }
 }

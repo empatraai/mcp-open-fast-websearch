@@ -24,6 +24,11 @@ def main():
             res = d.get('result', '')
             st = d.get('status')
             print(f"TOOL_RESULT status={st} bytes={len(res)}")
+            if isinstance(res, str) and not res.lstrip().startswith(("{", "[")):
+                # Default output is now a Markdown text block (the JSON view
+                # lives in structuredContent, which the harness does not echo).
+                print("  markdown:", res[:1000])
+                continue
             try:
                 parsed = json.loads(res)
                 print("  top keys:", sorted(parsed.keys()))

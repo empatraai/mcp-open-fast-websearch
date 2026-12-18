@@ -95,3 +95,34 @@ Metal int4.
 ./tools/dsh-e2e/dsh-websearch.sh --json "$(cat tools/dsh-e2e/runs/09-engine-diag.txt)" | tee /tmp/run.jsonl
 python3 tools/dsh-e2e/summarize.py /tmp/run.jsonl
 ```
+
+
+## Follow-up audit — v1.0.1 (2026-12-18, evening)
+
+After the E2E runs, every engine's raw output was inspected with direct MCP
+probes (`FASTSEARCH_CACHE_DIR` pointed at a fresh directory, rerank off to
+keep timings comparable). Findings and fixes:
+
+| Finding | Fix |
+|---|---|
+| Brave `/go/v1/<token>` links resolve to the real target when the SERP URL is sent as `Referer`; the earlier "breadcrumb fallback" produced fabricated URLs (`udemy.com/development`, `reddit.com/r/rust` for a post) because Brave now renders a *semantic* `<cite>` breadcrumb (site › section › page title). The apparent "token stopped resolving" was a stale disk-cache entry from before the cache key was versioned. | `url_from_breadcrumb` rejects any breadcrumb with non-slug segments; a card whose token does not resolve is dropped instead of returning a wrong link. Verified 15/15 resolved on a live EN SERP in ~2.1 s end-to-end. `CACHE_KEY_VERSION` bumped to 3. |
+| DuckDuckGo `uddg=` decoder passed a bare percent-encoded URL to `form_urlencoded::parse` (which expects `key=value`), so it always decoded to `""` — DDG would have returned zero results even when HTTP 200 was served. Sponsored `y.js` / `ad_domain` cards were also parsed as organic results. | Decoder fixed (dummy `u=` key), ads filtered, regression test added. On this IP DDG still answers HTTP 202, so the fix is verified by unit tests, not live SERP. |
+| Circuit breaker: any single timeout/error banned an engine for 60 s; one slow Brave request made the next web_search return 0 results in 0.5 s with all engines in "circuit-breaker cooldown". | Two consecutive failures to trip; base cooldown 15 s, doubling per repeated trip (4× cap); half-open probe after expiry; success resets. Unit tested. |
+| Empty/error responses were cached for the full TTL, so an upstream outage stuck until cache expiry. | Empty/error outputs are not cached; cache key version 3. |
+| Telegram Lyzem snippets contained ad tails ("Купить рекламу https://telega.in/…", "Реклама/сотрудничество … ?direct"), drug-sale spam cards and hex-slug titles (`656e74726f7079`). | Promo tails and trailing hashtags stripped, spam/junk cards dropped, snippet capped at 280 chars. |
+| Wikipedia URLs kept raw Cyrillic/parentheses; result URLs kept `utm_*` click ids. | Shared `src/clean.rs`: tracking parameters stripped, non-ASCII URLs percent-encoded, HTML entities decoded, whitespace/zero-width cleanup. Applied before RRF de-duplication and again at output model conversion. |
+| Google News titles repeated the publisher (`Headline - Publisher`) that `source` already carries. | Suffix stripped when it matches `source`. |
+| MkDocs/Material `search_index.json` text contains HTML (`<p>`, `<code>`); snippets showed tags and BM25 counted tag tokens. | Tags stripped before indexing/snippeting (docs search on Material admonitions: clean snippets, better ranking). |
+| Bing SERPs from this network are soft-blocked empty pages; Brave is the only general engine answering; DDG is HTTP 202; SearXNG public instances 429. | Bing reports `empty SERP (no result cards; possible soft block)` in `engines_failed`; failover to Brave stays fast. |
+
+Final local verification after the fixes:
+
+- `cargo test --release --lib --features "rerank,vulkan,browser"` — 120 passed, 13 ignored
+- `cargo test --release --lib` (default features) — 96 passed, 1 ignored
+- `cargo test --release --test mcp_stdio offline_` — 3 passed
+- `cargo clippy --release --all-targets --features "rerank,vulkan,browser" -- -D warnings` — clean
+- DeepSeek Harness run `11-final-check` (profile `headless`, `deepseek-v4.1-flash`):
+  `web_search` returned a Markdown block (`4 results · 6.3 s`, rerank
+  `ru-reranker-edge-150m … int4 weights`, 227 ms after a 1.76 s prewarm) and
+  `telegram_search` returned 3 clean channel cards; the model's final answer
+  carried the resolved URLs.

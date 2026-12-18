@@ -21,23 +21,31 @@ fn channel_to_results(channel: Channel, engine: &str) -> Vec<SearchResult> {
         .items()
         .iter()
         .filter_map(|item| {
-            let title = item.title().unwrap_or("").trim().to_string();
+            let title = crate::clean::clean_text(item.title().unwrap_or("").trim());
             let link = item.link().unwrap_or("").trim().to_string();
             if title.is_empty() || link.is_empty() {
                 return None;
             }
-            Some(SearchResult {
-                title,
-                url: link,
-                snippet: String::new(),
-                engine: engine.to_string(),
-                published: iso_or_raw(item.pub_date()),
-                source: item.source().and_then(|s| {
+            let source = item
+                .source()
+                .and_then(|s| {
                     s.title().map(str::to_string).or_else(|| {
                         let url = s.url();
                         (!url.is_empty()).then(|| url.to_string())
                     })
-                }),
+                })
+                .map(|s| crate::clean::clean_text(&s))
+                .filter(|s| !s.is_empty());
+            // Google News prefixes the publisher into the headline
+            // ("Headline - Publisher"); the publisher is already in `source`.
+            let title = crate::clean::strip_source_suffix(&title, source.as_deref());
+            Some(SearchResult {
+                title,
+                url: crate::clean::clean_url(&link),
+                snippet: String::new(),
+                engine: engine.to_string(),
+                published: iso_or_raw(item.pub_date()),
+                source,
                 stats: None,
             })
         })
@@ -114,4 +122,28 @@ pub async fn bing_news(client: &reqwest::Client, query: &str, opts: &EngineOpts)
         opts.count,
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strips_publisher_suffix_and_cleans_title() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel><title>News</title><link>https://news.google.com/</link><description>d</description>
+          <item>
+            <title>Rust &amp; Tokio release - Example News</title>
+            <link>https://news.google.com/rss/articles/ABC123?oc=5</link>
+            <pubDate>Thu, 17 Dec 2026 10:00:00 GMT</pubDate>
+            <source url="https://example.news">Example News</source>
+          </item>
+        </channel></rss>"#;
+        let channel = Channel::read_from(xml.as_bytes()).expect("rss");
+        let results = channel_to_results(channel, "gnews");
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].title, "Rust & Tokio release");
+        assert_eq!(results[0].source.as_deref(), Some("Example News"));
+        assert_eq!(results[0].published.as_deref(), Some("2026-12-17"));
+    }
 }

@@ -6,32 +6,71 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Fixed
-
-- **arXiv**: multi-word queries now expand into one field-scoped clause per
-  word (`all:a AND all:b`), so `cat:` and `submittedDate:` filters actually
-  apply (arXiv used to drop everything after the first word of an unquoted
-  value); quoted phrases pass through, raw `field:value` expressions are kept,
-  and a strict AND that returns nothing is retried once with OR.
-- **`docs_search`**: one stage deadline now covers platform probes and the
-  deep in-site search (`FASTSEARCH_DOCS_BUDGET_MS`, default 12 s), and browser
-  rendering no longer starts with less than 4 s of budget left (observed
-  14.7 s → 12.9 s on a crawl).
-- **`read_page` extraction**: inline `<script>/<style>/<noscript>/<template>`
-  text no longer leaks into the `html2md` fallback (JS-only shells now reach
-  the browser renderer), and a substantial `<main>/<article>` container is
-  preferred when `readability` only finds a short teaser paragraph.
-- **`telegram_search`**: Lyzem and TgramSearch now run concurrently for
-  channel queries with an 8 s per-source timeout instead of two sequential
-  15 s waits (30 s → bounded by the slowest source).
-- **Bing**: empty anti-bot / “no results” SERPs are reported as an engine
-  error in `engines_failed` instead of a silent empty list.
+## [1.0.1] — 2026-12-18
 
 ### Added
 
-- `tools/dsh-e2e/`: scenarios and a runner that exercise the MCP tools through
-  the DeepSeek Harness headless profile (`deepseek-v4.1-flash`), plus
-  `REPORT.md` with the 2026-12-18 findings.
+- **Chat-ready output**: every tool now returns **two views** of the answer —
+  a compact Markdown rendering in the `text` content block (numbered
+  `[title](url)` results, one `domain · source · date · engine · stats` line,
+  clipped snippet, header with count/time/lang/freshness/engines/rerank,
+  trailing failed-engine diagnostics) and the typed JSON document in
+  `structuredContent`; `FASTSEARCH_OUTPUT=json` restores raw JSON in the text
+  block. `outputSchema` is declared on all 9 tools.
+- **`src/clean.rs`**: shared result sanitising — HTML-entity decoding,
+  zero-width/control-character cleanup, click-tracking parameter stripping
+  (`utm_*`, `fbclid`, `gclid`, `yclid`, `msclkid`, … plus YouTube `si` /
+  `feature`), percent-encoding of non-ASCII URLs, news publisher suffix
+  stripping, Telegram promo-tail removal, drug-spam filtering, junk-title
+  detection and HTML-tag stripping for MkDocs search-index text.
+- **Reranker prewarm**: the model is loaded at server start when
+  `FASTSEARCH_RERANK` is not `off` (`FASTSEARCH_RERANK_PREWARM=0` disables),
+  and cold loads are serialised so concurrent first searches do not load the
+  model twice.
+- DeepSeek Harness E2E harness (`tools/dsh-e2e/`) and its 2026-12-18 report.
+
+### Fixed
+
+- **Brave**: cloaked `/go/v1/<token>` links are resolved to real targets
+  again (verified 20/20 on live SERPs) and semantic `<cite>` breadcrumbs
+  (“site › section › page title”) are no longer turned into fabricated URLs —
+  a card whose token does not resolve is dropped instead of returning a wrong
+  section link. Brave timeout budget unchanged, resolution is concurrent.
+- **DuckDuckGo**: fixed `uddg=` decoding (the encoded target was parsed as a
+  bare form key and always decoded to an empty string, so DDG returned zero
+  results even on HTTP 200) and sponsored `y.js` / `ad_domain` cards are
+  filtered out.
+- **Circuit breaker**: a single transient failure no longer takes an engine
+  out for 60 s. Two consecutive failures trip it; the base cooldown is 15 s
+  and doubles on repeated failures (4× cap); after expiry the next request is
+  a half-open probe and success resets the counter.
+- **Cache**: cache key version bumped (old entries are ignored); empty and
+  error responses are no longer cached, so upstream outages do not stick for
+  the whole TTL.
+- **JSON schemas**: integer fields are emitted as plain `integer` with
+  `minimum` instead of `uint32`/`uint64` `format` hints, removing Ajv
+  “unknown format” warnings in MCP clients.
+- **Google News**: the duplicated publisher suffix (`Headline - Publisher`)
+  is stripped from headlines.
+- **Telegram**: ad/promo tails (“Купить рекламу https://telega.in/…”,
+  “Реклама/сотрудничество … ?direct”) and hashtag noise are trimmed, obvious
+  drug-sale spam and hex-slug titles are dropped, snippets are capped at 280
+  characters.
+- **MkDocs / Material docs search**: HTML tags in `search_index.json` are
+  stripped before BM25 and snippet extraction (clean snippets, no tag tokens).
+- **Wikipedia**: URLs are percent-encoded (Cyrillic titles, parentheses).
+- **arXiv**: multi-word queries expand into field-scoped clauses so `cat:`
+  and `submittedDate:` filters apply; quoted phrases and raw `field:value`
+  pass through; empty AND results retry once with OR.
+- **`docs_search`**: one stage deadline covers platform probes and deep
+  in-site search; browser rendering no longer starts with < 4 s budget.
+- **`read_page` extraction**: script/style/noscript/template text no longer
+  leaks into the `html2md` fallback, and a substantial
+  `<main>/<article>` container is preferred over a short teaser paragraph.
+- **`telegram_search`**: Lyzem and TgramSearch run concurrently with an 8 s
+  per-source timeout.
+- **Bing**: empty anti-bot / “no results” SERPs are reported as engine
+  failures in `engines_failed` instead of a silent empty list.
 
 ## [1.0.0] — 2026-12-18
 
@@ -76,4 +115,5 @@ First public release of **mcp-open-fast-websearch** (formerly developed as
 - Release packaging: prebuilt binaries for macOS, Linux and Windows (base and
   `full` variants), `install.sh`, checksums, CI and release workflows.
 
+[1.0.1]: https://github.com/empatraai/mcp-open-fast-websearch/releases/tag/v1.0.1
 [1.0.0]: https://github.com/empatraai/mcp-open-fast-websearch/releases/tag/v1.0.0

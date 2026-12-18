@@ -12,24 +12,6 @@ use crate::types::EngineError;
 pub const USER_AGENT: &str =
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
-const TRACKING_PARAMS: &[&str] = &[
-    "utm_source",
-    "utm_medium",
-    "utm_campaign",
-    "utm_content",
-    "utm_term",
-    "fbclid",
-    "gclid",
-    "igshid",
-    "mc_cid",
-    "mc_eid",
-    "at_term",
-    "at_medium",
-    "at_content",
-    "_hsenc",
-    "_hsmi",
-];
-
 /// Minimum delay between requests to the same engine (politeness + anti-bot).
 pub fn min_interval(engine: &str) -> Duration {
     match engine {
@@ -270,7 +252,7 @@ pub fn gate() -> &'static RateGate {
 
 pub static HEALTH: OnceLock<EngineHealth> = OnceLock::new();
 pub fn health() -> &'static EngineHealth {
-    HEALTH.get_or_init(|| EngineHealth::new(Duration::from_secs(60)))
+    HEALTH.get_or_init(|| EngineHealth::new(Duration::from_secs(15)))
 }
 
 pub struct RateGate {
@@ -320,38 +302,58 @@ impl Default for RateGate {
 // Circuit breaker
 // ---------------------------------------------------------------------------
 
+/// Consecutive failures needed before an engine is taken out of rotation.
+const FAIL_THRESHOLD: u32 = 2;
+
+#[derive(Clone, Copy, Debug, Default)]
+struct EngineState {
+    consecutive_fails: u32,
+    tripped_until: Option<std::time::Instant>,
+}
+
+/// Circuit breaker with a consecutive-failure threshold and growing cooldown.
+///
+/// A single transient failure (a timeout, a soft-block page, a 429) does not
+/// take an engine out of rotation; two in a row do. The first trip pauses the
+/// engine for the base cooldown, later consecutive failures double it (capped
+/// at 4x). Once the pause expires the next call is a half-open probe: success
+/// resets the counter, another failure extends the pause.
 pub struct EngineHealth {
     cooldown: Duration,
-    fail_until: Mutex<HashMap<String, std::time::Instant>>,
+    state: Mutex<HashMap<String, EngineState>>,
 }
 
 impl EngineHealth {
     pub fn new(cooldown: Duration) -> Self {
         Self {
             cooldown,
-            fail_until: Mutex::new(HashMap::new()),
+            state: Mutex::new(HashMap::new()),
         }
     }
 
     pub fn is_healthy(&self, engine: &str) -> bool {
-        let map = self.fail_until.lock().unwrap_or_else(|e| e.into_inner());
-        match map.get(engine) {
-            Some(until) => std::time::Instant::now() >= *until,
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        match state.get(engine).and_then(|s| s.tripped_until) {
+            Some(until) => std::time::Instant::now() >= until,
             None => true,
         }
     }
 
+    /// Record one failed attempt (error, timeout or soft block).
     pub fn mark_failed(&self, engine: &str) {
-        let mut map = self.fail_until.lock().unwrap_or_else(|e| e.into_inner());
-        map.insert(
-            engine.to_string(),
-            std::time::Instant::now() + self.cooldown,
-        );
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let entry = state.entry(engine.to_string()).or_default();
+        entry.consecutive_fails = entry.consecutive_fails.saturating_add(1);
+        if entry.consecutive_fails >= FAIL_THRESHOLD {
+            let trip = entry.consecutive_fails - FAIL_THRESHOLD + 1;
+            let factor = trip.clamp(1, 4);
+            entry.tripped_until = Some(std::time::Instant::now() + self.cooldown * factor);
+        }
     }
 
     pub fn mark_ok(&self, engine: &str) {
-        let mut map = self.fail_until.lock().unwrap_or_else(|e| e.into_inner());
-        map.remove(engine);
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.remove(engine);
     }
 }
 
@@ -372,8 +374,7 @@ pub fn normalize_url(url: &str) -> String {
     // Drop tracking parameters.
     let mut kept: Vec<(String, String)> = Vec::new();
     for (key, value) in parsed.query_pairs() {
-        let key_lower = key.to_lowercase();
-        if !TRACKING_PARAMS.contains(&key_lower.as_str()) {
+        if !crate::clean::is_tracking_param(&key) {
             kept.push((key.to_string(), value.to_string()));
         }
     }
@@ -440,14 +441,41 @@ mod tests {
     fn engine_health_marks_and_recovers() {
         let health = EngineHealth::new(Duration::from_millis(30));
         assert!(health.is_healthy("bing"));
+        // One transient failure does not trip the breaker.
+        health.mark_failed("bing");
+        assert!(health.is_healthy("bing"));
+        // Two consecutive failures do; other engines stay healthy.
         health.mark_failed("bing");
         assert!(!health.is_healthy("bing"));
         assert!(health.is_healthy("brave"));
+        // After the cooldown the next call is a half-open probe.
         std::thread::sleep(Duration::from_millis(40));
         assert!(health.is_healthy("bing"));
-        health.mark_failed("bing");
         health.mark_ok("bing");
         assert!(health.is_healthy("bing"));
+        // mark_ok reset the counter: one failure again is tolerated.
+        health.mark_failed("bing");
+        assert!(health.is_healthy("bing"));
+    }
+
+    #[test]
+    fn engine_health_backs_off_on_repeated_failures() {
+        let health = EngineHealth::new(Duration::from_millis(30));
+        health.mark_failed("ddg");
+        health.mark_failed("ddg");
+        assert!(!health.is_healthy("ddg"));
+        std::thread::sleep(Duration::from_millis(35));
+        assert!(health.is_healthy("ddg"));
+        // Half-open probe failed again: the pause doubles (60 ms).
+        health.mark_failed("ddg");
+        assert!(!health.is_healthy("ddg"));
+        std::thread::sleep(Duration::from_millis(35));
+        assert!(
+            !health.is_healthy("ddg"),
+            "second trip must be longer than 35 ms"
+        );
+        std::thread::sleep(Duration::from_millis(35));
+        assert!(health.is_healthy("ddg"));
     }
 
     fn test_policy(attempts: u32) -> RetryPolicy {

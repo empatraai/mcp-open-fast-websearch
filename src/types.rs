@@ -37,6 +37,22 @@ impl SearchResult {
             stats: None,
         }
     }
+
+    /// Normalise display fields: decode HTML entities, collapse whitespace,
+    /// strip click-tracking parameters and percent-encode non-ASCII URLs.
+    /// Idempotent; applied before cross-engine de-duplication and again when
+    /// a result is converted to its MCP output model.
+    pub fn sanitize(&mut self) {
+        self.title = crate::clean::clean_text(&self.title);
+        self.snippet = crate::clean::clean_text(&self.snippet);
+        self.url = crate::clean::clean_url(&self.url);
+        if let Some(source) = self.source.as_mut() {
+            *source = crate::clean::clean_text(source);
+        }
+        if let Some(stats) = self.stats.as_mut() {
+            *stats = crate::clean::clean_text(stats);
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

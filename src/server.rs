@@ -25,7 +25,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use rmcp::handler::server::wrapper::{Json, Parameters};
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::model::{CallToolResult, ContentBlock};
 use rmcp::{tool, tool_handler, tool_router, ErrorData as McpError, ServerHandler};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -48,8 +49,10 @@ use crate::engines::{EngineOpts, Snapshot};
 use crate::extract::{read_page_resilient, Page};
 use crate::http;
 use crate::lang::{detect_lang, normalize_lang, resolve_lang};
+use crate::render::{self, ChatRender};
 #[cfg(feature = "rerank")]
 use crate::rerank;
+use crate::schema::PlainU32;
 use crate::types::{EngineResult, SearchResult};
 
 /// Native reranker details attached to search outputs when the `rerank`
@@ -60,9 +63,11 @@ pub struct RerankModelInfo {
     /// Model that reordered the results
     pub model: String,
     /// Number of top results that were scored
-    pub scored: usize,
+    #[schemars(with = "PlainU32")]
+    pub scored: u32,
     /// Time spent on reranking, ms
-    pub ms: u64,
+    #[schemars(with = "PlainU32")]
+    pub ms: u32,
 }
 
 #[cfg(feature = "rerank")]
@@ -76,8 +81,8 @@ async fn rerank_results(
     let report = rerank::maybe_rerank(client, query, lang, results, flag).await?;
     Some(RerankModelInfo {
         model: report.model,
-        scored: report.scored,
-        ms: report.ms,
+        scored: report.scored.min(u32::MAX as usize) as u32,
+        ms: report.ms.min(u32::MAX as u64) as u32,
     })
 }
 
@@ -109,7 +114,8 @@ pub struct SearchResultModel {
 }
 
 impl From<SearchResult> for SearchResultModel {
-    fn from(result: SearchResult) -> Self {
+    fn from(mut result: SearchResult) -> Self {
+        result.sanitize();
         Self {
             title: result.title,
             url: result.url,
@@ -129,7 +135,8 @@ pub struct SearchOutput {
     /// Resolved language (ru|en)
     pub lang: String,
     /// Total server-side time, ms
-    pub elapsed_ms: u64,
+    #[schemars(with = "PlainU32")]
+    pub elapsed_ms: u32,
     /// True when served from the TTL cache
     #[serde(default)]
     pub cached: bool,
@@ -162,7 +169,8 @@ pub struct NewsOutput {
     /// Resolved language (ru|en)
     pub lang: String,
     /// Total server-side time, ms
-    pub elapsed_ms: u64,
+    #[schemars(with = "PlainU32")]
+    pub elapsed_ms: u32,
     /// True when served from the TTL cache
     #[serde(default)]
     pub cached: bool,
@@ -184,7 +192,8 @@ pub struct WikiOutput {
     /// Wiki language used (ru|en|...)
     pub lang: String,
     /// Total server-side time, ms
-    pub elapsed_ms: u64,
+    #[schemars(with = "PlainU32")]
+    pub elapsed_ms: u32,
     /// True when served from the TTL cache
     #[serde(default)]
     pub cached: bool,
@@ -218,7 +227,8 @@ pub struct DocsOutput {
     #[serde(default)]
     pub note: Option<String>,
     /// Total server-side time, ms
-    pub elapsed_ms: u64,
+    #[schemars(with = "PlainU32")]
+    pub elapsed_ms: u32,
     /// True when served from the TTL cache
     #[serde(default)]
     pub cached: bool,
@@ -264,7 +274,8 @@ pub struct HfOutput {
     /// Kinds that were requested (models|datasets|spaces|papers)
     pub kinds: Vec<String>,
     /// Total server-side time, ms
-    pub elapsed_ms: u64,
+    #[schemars(with = "PlainU32")]
+    pub elapsed_ms: u32,
     /// True when served from the TTL cache
     #[serde(default)]
     pub cached: bool,
@@ -315,20 +326,29 @@ pub struct ArxivPaperModel {
 
 impl From<arxiv_engine::ArxivPaper> for ArxivPaperModel {
     fn from(paper: arxiv_engine::ArxivPaper) -> Self {
+        let clean = crate::clean::clean_text;
         Self {
-            arxiv_id: paper.arxiv_id,
-            title: paper.title,
-            authors: paper.authors,
+            arxiv_id: clean(&paper.arxiv_id),
+            title: clean(&paper.title),
+            authors: paper.authors.iter().map(|a| clean(a)).collect(),
             published: paper.published,
             updated: paper.updated,
             primary_category: paper.primary_category,
             categories: paper.categories,
-            abs_url: paper.abs_url,
-            pdf_url: paper.pdf_url,
-            comment: paper.comment,
-            journal_ref: paper.journal_ref,
+            abs_url: crate::clean::clean_url(&paper.abs_url),
+            pdf_url: paper.pdf_url.as_deref().map(crate::clean::clean_url),
+            comment: paper
+                .comment
+                .as_deref()
+                .map(clean)
+                .filter(|s| !s.is_empty()),
+            journal_ref: paper
+                .journal_ref
+                .as_deref()
+                .map(clean)
+                .filter(|s| !s.is_empty()),
             doi: paper.doi,
-            summary: paper.summary,
+            summary: clean(&paper.summary),
         }
     }
 }
@@ -341,9 +361,11 @@ pub struct ArxivOutput {
     pub search_query: String,
     /// Total matches reported by arXiv
     #[serde(default)]
-    pub total_results: Option<u64>,
+    #[schemars(with = "Option<PlainU32>")]
+    pub total_results: Option<u32>,
     /// Total server-side time, ms
-    pub elapsed_ms: u64,
+    #[schemars(with = "PlainU32")]
+    pub elapsed_ms: u32,
     /// True when served from the TTL cache
     #[serde(default)]
     pub cached: bool,
@@ -380,7 +402,8 @@ pub struct TelegramOutput {
     /// Requested kind: all|channels|groups|messages|bots|telegraph
     pub kind: String,
     /// Total server-side time, ms
-    pub elapsed_ms: u64,
+    #[schemars(with = "PlainU32")]
+    pub elapsed_ms: u32,
     /// True when served from the TTL cache
     #[serde(default)]
     pub cached: bool,
@@ -418,6 +441,7 @@ pub struct WebSearchArgs {
     pub query: String,
     /// How many results to return (1-30)
     #[serde(default = "d10")]
+    #[schemars(with = "PlainU32")]
     pub count: u32,
     /// Force language: 'ru' or 'en'. Auto-detected when omitted.
     #[serde(default)]
@@ -430,6 +454,7 @@ pub struct WebSearchArgs {
     pub sort: Option<String>,
     /// Skip this many results (pagination)
     #[serde(default)]
+    #[schemars(with = "PlainU32")]
     pub offset: u32,
     /// Reorder the top results with the local cross-encoder reranker (requires the `rerank` build feature). true = force on (and relevance ordering unless sort is explicitly 'date'), false = off for this request, omit = follow the FASTSEARCH_RERANK env policy.
     #[serde(default)]
@@ -445,6 +470,7 @@ pub struct NewsArgs {
     pub query: String,
     /// How many news items to return (1-30)
     #[serde(default = "d10")]
+    #[schemars(with = "PlainU32")]
     pub count: u32,
     /// Force 'ru' or 'en'; auto-detected when omitted
     #[serde(default)]
@@ -457,6 +483,7 @@ pub struct WikiArgs {
     pub query: String,
     /// How many articles to return (1-20)
     #[serde(default = "d5")]
+    #[schemars(with = "PlainU32")]
     pub count: u32,
     /// Wiki language, e.g. 'ru', 'en', 'de'. Auto-detected when omitted.
     #[serde(default)]
@@ -469,6 +496,7 @@ pub struct DocsArgs {
     pub query: String,
     /// How many results to return (1-20)
     #[serde(default = "d8")]
+    #[schemars(with = "PlainU32")]
     pub count: u32,
     /// Force 'ru' or 'en'; auto-detected when omitted
     #[serde(default)]
@@ -490,6 +518,7 @@ pub struct HfArgs {
     pub kind: Option<String>,
     /// How many results per kind (1-25)
     #[serde(default = "d8")]
+    #[schemars(with = "PlainU32")]
     pub count: u32,
 }
 
@@ -514,6 +543,7 @@ pub struct ArxivArgs {
     pub sort: Option<String>,
     /// How many papers to return (1-100)
     #[serde(default = "d10")]
+    #[schemars(with = "PlainU32")]
     pub count: u32,
 }
 
@@ -526,6 +556,7 @@ pub struct WaybackArgs {
     pub as_of: Option<String>,
     /// How many recent snapshots to list (1-100)
     #[serde(default = "d10")]
+    #[schemars(with = "PlainU32")]
     pub limit: u32,
 }
 
@@ -538,9 +569,11 @@ pub struct TelegramArgs {
     pub kind: Option<String>,
     /// How many results to return (1-50)
     #[serde(default = "d10")]
+    #[schemars(with = "PlainU32")]
     pub count: u32,
     /// Skip this many results (pagination in steps of 25)
     #[serde(default)]
+    #[schemars(with = "PlainU32")]
     pub offset: u32,
 }
 
@@ -550,6 +583,7 @@ pub struct ReadPageArgs {
     pub url: String,
     /// Maximum characters of extracted content (500-100000)
     #[serde(default = "d15000")]
+    #[schemars(with = "PlainU32")]
     pub max_chars: usize,
     /// Render the page in headless Chrome/Chromium (requires the `browser` build feature). true = force browser rendering, false = disable for this request, omit = follow FASTSEARCH_BROWSER (auto: render only when static HTML looks like a JS-only shell; on: always; off: never). On browser errors/timeouts the normal fallback chain is used.
     #[serde(default)]
@@ -960,6 +994,10 @@ impl RrfMerge {
     fn add_engine(&mut self, results: Vec<SearchResult>, target: usize) -> bool {
         let mut used = false;
         for (rank, mut result) in results.into_iter().enumerate() {
+            result.sanitize();
+            if result.title.is_empty() || !result.url.starts_with("http") {
+                continue;
+            }
             let key = http::normalize_url(&result.url);
             let rrf = 1.0 / (Self::K + rank as f64 + 1.0);
             if let Some(&idx) = self.pos.get(&key) {
@@ -1034,11 +1072,31 @@ async fn discover_docs_domain(query: &str, lang: &'static str) -> Option<String>
 // Tools
 // ---------------------------------------------------------------------------
 
+/// Build the MCP tool result for one output document.
+///
+/// `structuredContent` carries the typed JSON that matches the tool's
+/// `outputSchema` (programmatic callers, PTC mode, schema validation); the
+/// `text` content block carries a compact Markdown rendering of the same
+/// data — what the model reads and the chat UI shows. `FASTSEARCH_OUTPUT=json`
+/// puts the raw JSON document into the text block instead (legacy clients).
+fn tool_result<T: Serialize + ChatRender>(value: &T) -> Result<CallToolResult, McpError> {
+    let structured = serde_json::to_value(value)
+        .map_err(|e| McpError::internal_error(format!("serialize output: {e}"), None))?;
+    let text = match render::text_format() {
+        render::TextFormat::Json => structured.to_string(),
+        render::TextFormat::Markdown => value.to_markdown(),
+    };
+    let mut result = CallToolResult::structured(structured);
+    result.content = vec![ContentBlock::text(text)];
+    Ok(result)
+}
+
 #[tool_router]
 impl FastSearchServer {
     #[tool(
         name = "web_search",
         title = "Web search",
+        output_schema = rmcp::handler::server::tool::schema_for_output::<SearchOutput>(),
         description = "Search the web (RU/EN first). Aggregates free engines in parallel (Bing SERP, Brave Search, DuckDuckGo HTML, optional SearXNG, opt-in Mwmbl via FASTSEARCH_MWMBL=1) with hedged failover, Reciprocal Rank Fusion of cross-engine agreement, de-duplication, date extraction and automatic freshness filtering for time-sensitive queries. No API keys. `thorough: true` waits for every enabled engine and fuses all lists (slower, higher recall). Optional local neural rerank (build feature `rerank`): `rerank: true` reorders the top results with a local cross-encoder (CPU, or GPU with the `vulkan` feature); omit to follow FASTSEARCH_RERANK, false disables it for this request; no external service.",
         annotations(
             read_only_hint = true,
@@ -1050,7 +1108,7 @@ impl FastSearchServer {
     async fn web_search(
         &self,
         Parameters(args): Parameters<WebSearchArgs>,
-    ) -> Result<Json<SearchOutput>, McpError> {
+    ) -> Result<CallToolResult, McpError> {
         let query = args.query.trim().to_string();
         if query.is_empty() {
             return Err(McpError::invalid_params("query must be non-empty", None));
@@ -1094,12 +1152,12 @@ impl FastSearchServer {
             if thorough { "t1" } else { "t0" },
         ]);
         if let Some(hit) = cache_get::<SearchOutput>(&self.cache, &key).await {
-            return Ok(Json(hit));
+            return tool_result(&hit);
         }
 
         let mut fanout =
             fanout_search(&query, lang, count, offset, applied_freshness, thorough).await;
-        let elapsed_ms = fanout.elapsed_ms;
+        let elapsed_ms = fanout.elapsed_ms.min(u32::MAX as u64) as u32;
         let mut results = std::mem::take(&mut fanout.results);
         if results.is_empty() {
             // Last resort when every engine failed: public SearXNG instances.
@@ -1140,13 +1198,19 @@ impl FastSearchServer {
             results: results.into_iter().map(SearchResultModel::from).collect(),
             rerank: rerank_info,
         };
-        cache_set(&self.cache, &key, &out).await;
-        Ok(Json(out))
+        // Empty results usually mean every upstream failed (rate limit,
+        // outage, circuit breaker); caching them would keep the failure for
+        // the whole TTL. Only successful, non-empty answers are cached.
+        if !out.results.is_empty() {
+            cache_set(&self.cache, &key, &out).await;
+        }
+        tool_result(&out)
     }
 
     #[tool(
         name = "news",
         title = "News search",
+        output_schema = rmcp::handler::server::tool::schema_for_output::<NewsOutput>(),
         description = "Search recent news via official RSS feeds (RU/EN). Primary: Google News RSS; automatic fallback: Bing News RSS when Google is unavailable. Key-free, clean ToS, newest-first with publish dates.",
         annotations(
             read_only_hint = true,
@@ -1158,7 +1222,7 @@ impl FastSearchServer {
     async fn news(
         &self,
         Parameters(args): Parameters<NewsArgs>,
-    ) -> Result<Json<NewsOutput>, McpError> {
+    ) -> Result<CallToolResult, McpError> {
         let query = args.query.trim().to_string();
         if query.is_empty() {
             return Err(McpError::invalid_params("query must be non-empty", None));
@@ -1167,7 +1231,7 @@ impl FastSearchServer {
         let lang = resolve_lang(&query, args.lang.as_deref());
         let key = TtlCache::make_key(&["news", &query, lang, &count.to_string()]);
         if let Some(hit) = cache_get::<NewsOutput>(&self.cache, &key).await {
-            return Ok(Json(hit));
+            return tool_result(&hit);
         }
         let started = Instant::now();
         let opts = EngineOpts::new(lang, count, 0, None);
@@ -1225,19 +1289,22 @@ impl FastSearchServer {
         let out = NewsOutput {
             query: query.clone(),
             lang: lang.to_string(),
-            elapsed_ms: started.elapsed().as_millis() as u64,
+            elapsed_ms: started.elapsed().as_millis().min(u32::MAX as u128) as u32,
             cached: false,
             engine: engine_used,
             error,
             results: results.into_iter().map(SearchResultModel::from).collect(),
         };
-        cache_set(&self.cache, &key, &out).await;
-        Ok(Json(out))
+        if out.error.is_none() && !out.results.is_empty() {
+            cache_set(&self.cache, &key, &out).await;
+        }
+        tool_result(&out)
     }
 
     #[tool(
         name = "wiki",
         title = "Wikipedia lookup",
+        output_schema = rmcp::handler::server::tool::schema_for_output::<WikiOutput>(),
         description = "Encyclopedic lookup via the official Wikipedia/MediaWiki API (ru.wikipedia.org, en.wikipedia.org or any language wiki). Key-free.",
         annotations(
             read_only_hint = true,
@@ -1249,7 +1316,7 @@ impl FastSearchServer {
     async fn wiki(
         &self,
         Parameters(args): Parameters<WikiArgs>,
-    ) -> Result<Json<WikiOutput>, McpError> {
+    ) -> Result<CallToolResult, McpError> {
         let query = args.query.trim().to_string();
         if query.is_empty() {
             return Err(McpError::invalid_params("query must be non-empty", None));
@@ -1263,7 +1330,7 @@ impl FastSearchServer {
         };
         let key = TtlCache::make_key(&["wiki", &query, lang, &count.to_string()]);
         if let Some(hit) = cache_get::<WikiOutput>(&self.cache, &key).await {
-            return Ok(Json(hit));
+            return tool_result(&hit);
         }
         let started = Instant::now();
         let opts = EngineOpts::new(lang, count, 0, None);
@@ -1279,18 +1346,21 @@ impl FastSearchServer {
         let out = WikiOutput {
             query: query.clone(),
             lang: lang.to_string(),
-            elapsed_ms: started.elapsed().as_millis() as u64,
+            elapsed_ms: started.elapsed().as_millis().min(u32::MAX as u128) as u32,
             cached: false,
             error: err,
             results: results.into_iter().map(SearchResultModel::from).collect(),
         };
-        cache_set(&self.cache, &key, &out).await;
-        Ok(Json(out))
+        if out.error.is_none() && !out.results.is_empty() {
+            cache_set(&self.cache, &key, &out).await;
+        }
+        tool_result(&out)
     }
 
     #[tool(
         name = "telegram_search",
         title = "Telegram search",
+        output_schema = rmcp::handler::server::tool::schema_for_output::<TelegramOutput>(),
         description = "Search public Telegram content via keyless search engines: channels, groups, bots, telegra.ph pages and channel posts/messages (RU/EN). Primary: Lyzem; fallback for channel queries: TgramSearch directory (with subscriber counts). No API keys, no Telegram account required; results link to t.me / telegra.ph / tgramsearch.com.",
         annotations(
             read_only_hint = true,
@@ -1302,7 +1372,7 @@ impl FastSearchServer {
     async fn telegram_search(
         &self,
         Parameters(args): Parameters<TelegramArgs>,
-    ) -> Result<Json<TelegramOutput>, McpError> {
+    ) -> Result<CallToolResult, McpError> {
         let query = args.query.trim().to_string();
         if query.is_empty() {
             return Err(McpError::invalid_params("query must be non-empty", None));
@@ -1325,7 +1395,7 @@ impl FastSearchServer {
             &offset.to_string(),
         ]);
         if let Some(hit) = cache_get::<TelegramOutput>(&self.cache, &key).await {
-            return Ok(Json(hit));
+            return tool_result(&hit);
         }
         let started = Instant::now();
         let (mut results, sources_used, sources_failed) =
@@ -1334,19 +1404,22 @@ impl FastSearchServer {
         let out = TelegramOutput {
             query: query.clone(),
             kind: kind.to_string(),
-            elapsed_ms: started.elapsed().as_millis() as u64,
+            elapsed_ms: started.elapsed().as_millis().min(u32::MAX as u128) as u32,
             cached: false,
             sources_used,
             sources_failed,
             results: results.into_iter().map(SearchResultModel::from).collect(),
         };
-        cache_set(&self.cache, &key, &out).await;
-        Ok(Json(out))
+        if !out.results.is_empty() {
+            cache_set(&self.cache, &key, &out).await;
+        }
+        tool_result(&out)
     }
 
     #[tool(
         name = "docs_search",
         title = "Documentation search",
+        output_schema = rmcp::handler::server::tool::schema_for_output::<DocsOutput>(),
         description = "Recursive documentation search: resolves the OFFICIAL docs site (curated registry → search-engine discovery), detects the documentation platform (MkDocs/Material, Sphinx/ReadTheDocs, mdBook, WordPress, MediaWiki) and searches inside its native index; otherwise deep in-site search via /llms-full.txt, /llms.txt, sitemaps (incl. sitemap index + robots.txt Sitemap:), RSS/Atom feeds → fetch top pages and rank page content with BM25, then a bounded depth-2 crawl; finally falls back to site:-scoped and unscoped engine search. Use for framework/library/API questions. Optional local neural rerank (build feature `rerank`): `rerank: true` reorders the top results with a local cross-encoder; omit to follow FASTSEARCH_RERANK, false disables it for this request.",
         annotations(
             read_only_hint = true,
@@ -1358,7 +1431,7 @@ impl FastSearchServer {
     async fn docs_search(
         &self,
         Parameters(args): Parameters<DocsArgs>,
-    ) -> Result<Json<DocsOutput>, McpError> {
+    ) -> Result<CallToolResult, McpError> {
         let query = args.query.trim().to_string();
         if query.is_empty() {
             return Err(McpError::invalid_params("query must be non-empty", None));
@@ -1376,7 +1449,7 @@ impl FastSearchServer {
             if rerank_on { "r1" } else { "r0" },
         ]);
         if let Some(hit) = cache_get::<DocsOutput>(&self.cache, &key).await {
-            return Ok(Json(hit));
+            return tool_result(&hit);
         }
 
         let started = Instant::now();
@@ -1485,20 +1558,23 @@ impl FastSearchServer {
             matched_alias,
             platform,
             note,
-            elapsed_ms: started.elapsed().as_millis() as u64,
+            elapsed_ms: started.elapsed().as_millis().min(u32::MAX as u128) as u32,
             cached: false,
             engines_used,
             engines_failed,
             results: results.into_iter().map(SearchResultModel::from).collect(),
             rerank: rerank_info,
         };
-        cache_set(&self.cache, &key, &out).await;
-        Ok(Json(out))
+        if !out.results.is_empty() {
+            cache_set(&self.cache, &key, &out).await;
+        }
+        tool_result(&out)
     }
 
     #[tool(
         name = "hf_search",
         title = "Hugging Face & arXiv search",
+        output_schema = rmcp::handler::server::tool::schema_for_output::<HfOutput>(),
         description = "Search the Hugging Face Hub (models, datasets, spaces — official public API, sorted by downloads) and arXiv papers (sorted by submission date). Free, no keys. Use for model/dataset/paper discovery.",
         annotations(
             read_only_hint = true,
@@ -1510,7 +1586,7 @@ impl FastSearchServer {
     async fn hf_search(
         &self,
         Parameters(args): Parameters<HfArgs>,
-    ) -> Result<Json<HfOutput>, McpError> {
+    ) -> Result<CallToolResult, McpError> {
         let query = args.query.trim().to_string();
         if query.is_empty() {
             return Err(McpError::invalid_params("query must be non-empty", None));
@@ -1532,7 +1608,7 @@ impl FastSearchServer {
         };
         let key = TtlCache::make_key(&["hf", &query, &kind, &count.to_string()]);
         if let Some(hit) = cache_get::<HfOutput>(&self.cache, &key).await {
-            return Ok(Json(hit));
+            return tool_result(&hit);
         }
         let started = Instant::now();
         let mut tasks: Vec<(&'static str, EngineFactory)> = Vec::new();
@@ -1585,7 +1661,7 @@ impl FastSearchServer {
         let out = HfOutput {
             query: query.clone(),
             kinds: kinds.clone(),
-            elapsed_ms: started.elapsed().as_millis() as u64,
+            elapsed_ms: started.elapsed().as_millis().min(u32::MAX as u128) as u32,
             cached: false,
             engines_failed,
             results: items
@@ -1598,23 +1674,26 @@ impl FastSearchServer {
                         "papers".to_string()
                     };
                     HfItem {
-                        id: result.title,
+                        id: crate::clean::clean_text(&result.title),
                         kind,
-                        url: result.url,
+                        url: crate::clean::clean_url(&result.url),
                         published: result.published,
-                        stats: result.stats,
-                        summary: result.snippet,
+                        stats: result.stats.map(|s| crate::clean::clean_text(&s)),
+                        summary: crate::clean::clean_text(&result.snippet),
                     }
                 })
                 .collect(),
         };
-        cache_set(&self.cache, &key, &out).await;
-        Ok(Json(out))
+        if !out.results.is_empty() {
+            cache_set(&self.cache, &key, &out).await;
+        }
+        tool_result(&out)
     }
 
     #[tool(
         name = "arxiv",
         title = "arXiv search",
+        output_schema = rmcp::handler::server::tool::schema_for_output::<ArxivOutput>(),
         description = "Search arXiv preprints via the official public API (free, no key). Field-scoped queries (all/title/author/abstract/category), arXiv category filters (e.g. 'cs.CL', 'cs.LG', 'stat.ML'), submittedDate ranges (from_date/to_date as YYYY-MM-DD) and relevance/date ordering. Returns authors, categories, PDF links, comments, journal refs and DOIs.",
         annotations(
             read_only_hint = true,
@@ -1626,7 +1705,7 @@ impl FastSearchServer {
     async fn arxiv(
         &self,
         Parameters(args): Parameters<ArxivArgs>,
-    ) -> Result<Json<ArxivOutput>, McpError> {
+    ) -> Result<CallToolResult, McpError> {
         let query = args.query.trim().to_string();
         if query.is_empty() {
             return Err(McpError::invalid_params("query must be non-empty", None));
@@ -1689,7 +1768,7 @@ impl FastSearchServer {
             &count.to_string(),
         ]);
         if let Some(hit) = cache_get::<ArxivOutput>(&self.cache, &key).await {
-            return Ok(Json(hit));
+            return tool_result(&hit);
         }
 
         let started = Instant::now();
@@ -1710,21 +1789,22 @@ impl FastSearchServer {
         let out = ArxivOutput {
             query: query.clone(),
             search_query,
-            total_results: total,
-            elapsed_ms: started.elapsed().as_millis() as u64,
+            total_results: total.map(|v| v.min(u32::MAX as u64) as u32),
+            elapsed_ms: started.elapsed().as_millis().min(u32::MAX as u128) as u32,
             cached: false,
             error: error.clone(),
             results: papers.into_iter().map(ArxivPaperModel::from).collect(),
         };
-        if error.is_none() {
+        if error.is_none() && !out.results.is_empty() {
             cache_set(&self.cache, &key, &out).await;
         }
-        Ok(Json(out))
+        tool_result(&out)
     }
 
     #[tool(
         name = "wayback",
         title = "Wayback Machine",
+        output_schema = rmcp::handler::server::tool::schema_for_output::<WaybackOutput>(),
         description = "Internet Archive snapshots for a URL: the closest snapshot (optionally to a given date via as_of=YYYY-MM-DD) and the most recent snapshot list. Use to see how a page looked at an earlier time. Free, no keys.",
         annotations(
             read_only_hint = true,
@@ -1736,16 +1816,16 @@ impl FastSearchServer {
     async fn wayback(
         &self,
         Parameters(args): Parameters<WaybackArgs>,
-    ) -> Result<Json<WaybackOutput>, McpError> {
+    ) -> Result<CallToolResult, McpError> {
         let raw_url = args.url.trim().to_string();
         if raw_url.is_empty() {
-            return Ok(Json(WaybackOutput {
+            return tool_result(&WaybackOutput {
                 url: raw_url,
                 as_of: args.as_of,
                 closest: None,
                 snapshots: Vec::new(),
                 error: Some("empty url".to_string()),
-            }));
+            });
         }
         let url = wayback_engine::normalize_input_url(&raw_url);
         let timestamp = args.as_of.as_deref().and_then(wayback_engine::parse_as_of);
@@ -1756,22 +1836,22 @@ impl FastSearchServer {
         let closest = match tokio::time::timeout(Duration::from_secs(15), closest_fut).await {
             Ok(Ok(value)) => value,
             Ok(Err(err)) => {
-                return Ok(Json(WaybackOutput {
+                return tool_result(&WaybackOutput {
                     url,
                     as_of: args.as_of,
                     closest: None,
                     snapshots: Vec::new(),
                     error: Some(err.to_string()),
-                }))
+                })
             }
             Err(_) => {
-                return Ok(Json(WaybackOutput {
+                return tool_result(&WaybackOutput {
                     url,
                     as_of: args.as_of,
                     closest: None,
                     snapshots: Vec::new(),
                     error: Some("timeout".to_string()),
-                }))
+                })
             }
         };
         let snapshots_fut = wayback_engine::snapshots(http_client, &url, limit);
@@ -1781,18 +1861,19 @@ impl FastSearchServer {
                 Ok(Err(err)) => (Vec::new(), Some(err.to_string())),
                 Err(_) => (Vec::new(), Some("snapshots timeout".to_string())),
             };
-        Ok(Json(WaybackOutput {
+        tool_result(&WaybackOutput {
             url,
             as_of: args.as_of,
             closest,
             snapshots,
             error,
-        }))
+        })
     }
 
     #[tool(
         name = "read_page",
         title = "Read page",
+        output_schema = rmcp::handler::server::tool::schema_for_output::<Page>(),
         description = "Fetch a URL and return its main content as clean text/markdown (robots.txt honoured, readability extraction with JSON-LD/meta fallbacks). Resilient fallback chain: direct fetch → optional headless-browser JS render (`browser` build feature; `render: bool` per request) → Wayback Machine snapshot → free Jina Reader; the 'via' field reports direct|browser|wayback|jina. Use after web_search or docs_search to read the most relevant result.",
         annotations(
             read_only_hint = true,
@@ -1804,7 +1885,7 @@ impl FastSearchServer {
     async fn read_page(
         &self,
         Parameters(args): Parameters<ReadPageArgs>,
-    ) -> Result<Json<Page>, McpError> {
+    ) -> Result<CallToolResult, McpError> {
         let url = args.url.trim().to_string();
         if url.is_empty() {
             return Err(McpError::invalid_params("url must be non-empty", None));
@@ -1818,19 +1899,19 @@ impl FastSearchServer {
             if render_requested { "b1" } else { "b0" },
         ]);
         if let Some(hit) = cache_get::<Page>(&self.cache, &key).await {
-            return Ok(Json(hit));
+            return tool_result(&hit);
         }
         let page = read_page_resilient(&url, max_chars, args.render).await;
         if page.allowed && !page.content.is_empty() {
             cache_set(&self.cache, &key, &page).await;
         }
-        Ok(Json(page))
+        tool_result(&page)
     }
 }
 
 #[tool_handler(
     name = "mcp-open-fast-websearch",
-    instructions = "Open, key-free web search over RU/EN and global sources. No API keys.\n\nChoosing a tool:\n- web_search: general facts, products, current events, people — start here. Fans out to free engines in parallel, fuses results with Reciprocal Rank Fusion, extracts dates and applies freshness filters automatically for time-sensitive queries. Args: count (1-30), offset (pagination), lang (auto|ru|en), freshness (auto|off|day|week|month), sort (relevance|date), thorough: true (wait for all enabled engines, higher recall).\n- news: recent headlines with dates. wiki: encyclopedic topics. arxiv: preprints (field-scoped queries, category filters, from_date/to_date, sort=relevance|date). hf_search: Hugging Face models/datasets/spaces plus arXiv papers.\n- docs_search: framework/library/API questions — resolves the OFFICIAL docs site and searches inside it (native MkDocs/Sphinx/mdBook/MediaWiki/WordPress indexes, llms-full.txt/llms.txt, sitemaps, feeds, bounded crawl, then site: fallback). Pass site when the docs domain is known.\n- telegram_search: public Telegram channels, groups, bots, telegra.ph pages and posts (kind: all|channels|groups|messages|bots|telegraph; offset pagination).\n- wayback: archived versions of a URL (as_of date). read_page: read a result as clean markdown (robots.txt honoured; fallback chain direct → Wayback → Jina Reader); use it after web_search/docs_search to read the most relevant result.\n\nBuild features: with `rerank`, web_search and docs_search accept rerank: true|false (local cross-encoder; omit = FASTSEARCH_RERANK policy, off by default; int4 model, GPU when built with `vulkan`, CPU fallback always). With `browser`, read_page accepts render: true|false (headless Chrome; omit = FASTSEARCH_BROWSER=auto|on|off, auto renders JS-only shells) and docs_search renders up to FASTSEARCH_BROWSER_MAX_RENDERS JS-shell pages per query. Partial failures are reported in engines_failed/sources_failed; the returned results remain usable."
+    instructions = "Open, key-free web search over RU/EN and global sources. No API keys.\n\nChoosing a tool:\n- web_search: general facts, products, current events, people — start here. Fans out to free engines in parallel, fuses results with Reciprocal Rank Fusion, extracts dates and applies freshness filters automatically for time-sensitive queries. Args: count (1-30), offset (pagination), lang (auto|ru|en), freshness (auto|off|day|week|month), sort (relevance|date), thorough: true (wait for all enabled engines, higher recall).\n- news: recent headlines with dates. wiki: encyclopedic topics. arxiv: preprints (field-scoped queries, category filters, from_date/to_date, sort=relevance|date). hf_search: Hugging Face models/datasets/spaces plus arXiv papers.\n- docs_search: framework/library/API questions — resolves the OFFICIAL docs site and searches inside it (native MkDocs/Sphinx/mdBook/MediaWiki/WordPress indexes, llms-full.txt/llms.txt, sitemaps, feeds, bounded crawl, then site: fallback). Pass site when the docs domain is known.\n- telegram_search: public Telegram channels, groups, bots, telegra.ph pages and posts (kind: all|channels|groups|messages|bots|telegraph; offset pagination).\n- wayback: archived versions of a URL (as_of date). read_page: read a result as clean markdown (robots.txt honoured; fallback chain direct → Wayback → Jina Reader); use it after web_search/docs_search to read the most relevant result.\n\nBuild features: with `rerank`, web_search and docs_search accept rerank: true|false (local cross-encoder; omit = FASTSEARCH_RERANK policy, off by default; int4 model, GPU when built with `vulkan`, CPU fallback always). With `browser`, read_page accepts render: true|false (headless Chrome; omit = FASTSEARCH_BROWSER=auto|on|off, auto renders JS-only shells) and docs_search renders up to FASTSEARCH_BROWSER_MAX_RENDERS JS-shell pages per query. Partial failures are reported in engines_failed/sources_failed; the returned results remain usable.\n\nOutput: every tool returns a compact Markdown answer in the text content block (numbered results as [title](url) with domain · date · engine on one line and a short snippet under it) plus the same document as structuredContent for programmatic use. Outputs served from the TTL cache are marked \"cached\"; failed engines/sources are listed after the results."
 )]
 impl ServerHandler for FastSearchServer {}
 
@@ -1974,6 +2055,58 @@ mod tests {
             2,
             "engine must be retried exactly once"
         );
+    }
+
+    #[test]
+    fn tool_result_carries_markdown_text_and_structured_json() {
+        let out = SearchOutput {
+            query: "rust async".to_string(),
+            lang: "en".to_string(),
+            elapsed_ms: 1200,
+            cached: false,
+            freshness_applied: None,
+            sort: "relevance".to_string(),
+            engines_used: vec!["brave".to_string()],
+            engines_failed: BTreeMap::new(),
+            results: vec![SearchResultModel {
+                title: "Tokio".to_string(),
+                url: "https://tokio.rs/".to_string(),
+                snippet: "An asynchronous runtime.".to_string(),
+                engine: "brave".to_string(),
+                published: None,
+                source: None,
+                stats: None,
+            }],
+            rerank: None,
+        };
+        let result = tool_result(&out).expect("tool result");
+        let structured = result
+            .structured_content
+            .clone()
+            .expect("structuredContent");
+        assert_eq!(structured["query"], "rust async");
+        assert_eq!(structured["results"][0]["url"], "https://tokio.rs/");
+        assert_eq!(result.content.len(), 1);
+        let text = result.content[0]
+            .as_text()
+            .map(|t| t.text.clone())
+            .unwrap_or_default();
+        assert!(
+            text.starts_with("**web_search** «rust async» — 1 results · 1.2 s"),
+            "{text}"
+        );
+        assert!(text.contains("1. [Tokio](https://tokio.rs/)"), "{text}");
+
+        // Legacy text-block mode: FASTSEARCH_OUTPUT=json returns the raw JSON.
+        std::env::set_var("FASTSEARCH_OUTPUT", "json");
+        let json_result = tool_result(&out).expect("json tool result");
+        let json_text = json_result.content[0]
+            .as_text()
+            .map(|t| t.text.clone())
+            .unwrap_or_default();
+        let parsed: Value = serde_json::from_str(&json_text).expect("json text block");
+        assert_eq!(parsed["query"], "rust async");
+        std::env::remove_var("FASTSEARCH_OUTPUT");
     }
 
     #[tokio::test]

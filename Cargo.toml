@@ -1,6 +1,6 @@
 [package]
 name = "mcp-open-fast-websearch"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 description = "Open, key-free web search MCP server in Rust: multi-engine search, recursive docs search, arXiv, Hugging Face, Telegram, and optional local reranking & JS rendering"
 license = "MIT"

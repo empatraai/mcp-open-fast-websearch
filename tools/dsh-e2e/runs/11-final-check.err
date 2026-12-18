@@ -1,0 +1,2 @@
+[fastsearch] rerank GPU backend: Apple M4 Metal (IntegratedGpu)
+[fastsearch] rerank prewarmed in 1761 ms: ru-reranker-edge-150m (ModernBERT, GGUF Q8_0) [GPU: Apple M4 Metal (IntegratedGpu) · int4 weights]

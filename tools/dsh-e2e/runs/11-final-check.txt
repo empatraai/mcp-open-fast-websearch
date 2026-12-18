@@ -1,0 +1,1 @@
+Вызови инструмент web_search (mcp__websearch__web_search) по запросу "rust tokio select macro" (count 4, lang en) и перечисли 3 лучших результата с их URL. Затем вызови telegram_search по запросу "нейросети" (kind channels, count 3) и перечисли названия каналов. Ответь кратко.
