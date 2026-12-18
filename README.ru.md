@@ -13,6 +13,16 @@
 - Кэш с TTL (память moka + диск), rate-gate и circuit-breaker по каждому движку, таймауты и fallback-цепочки.
 - Опциональные build-фичи: `rerank` — нативный локальный cross-encoder (int4, CPU), `vulkan` — GPU-бэкенд (wgpu: Metal/Vulkan/DX12), `browser` — JS-рендеринг через headless Chrome/Chromium по CDP.
 
+## Идея
+
+AI-агенты ищут в вебе постоянно, но хорошие поисковые API — платные и с ключами, а бесплатные открытые альтернативы закрывают задачу лишь частично: обёртка над одним движком, самостоятельно развёрнутый метапоиск или LLM-движок ответов, которому нужна своя модель. Мы хотели получить **один локальный бинарник, который MCP-клиент вызывает для реальной поисковой работы** — и больше ничего запускать не нужно:
+
+1. **Искать как человек, но параллельно.** Опрашивать несколько бесплатных движков сразу, забирать тех, кто успел ответить (hedged fan-out), сливать их ранжирования через reciprocal rank fusion, дедуплицировать и переходить на другого провайдера, если первый упёрся в лимит, капчу или недоступен.
+2. **Искать внутри документации, а не просто «находить сайт».** Для вопросов по фреймворкам, библиотекам и API лучший источник — официальный сайт документации. Сервер находит этот сайт, определяет движок документации и спрашивает его нативный индекс — или `llms-full.txt` / `llms.txt` / sitemap / ограниченный краул, — вместо одной случайной страницы из общей выдачи.
+3. **Понимать актуальность.** Даты извлекаются из сниппетов и URL, распознаются относительные русские/английские обороты, а для «свежих» запросов автоматически включаются фильтры свежести и сортировка по дате.
+4. **Опциональный локальный интеллект.** Небольшой int4 cross-encoder переранжирует топ выдачи без внешнего сервиса (CPU, или GPU через wgpu, CPU-фолбек всегда); опциональный headless Chrome рендерит JS-only страницы, которые статическое извлечение не видит.
+5. **Оставаться чистыми и вежливыми.** Без API-ключей и платных тарифов, MIT-код, robots.txt соблюдается, rate-gate по каждому движку, без обхода капч и paywall.
+
 ## Инструменты
 
 | Инструмент | Что делает | Источники (все бесплатные) |
@@ -121,6 +131,68 @@
 - Фильтры: `category` (например `cs.CL`, `cs.LG`, `stat.ML`), `from_date` / `to_date` (`YYYY-MM-DD` → `submittedDate:[YYYYMMDDHHMM TO YYYYMMDDHHMM]`).
 - Сортировка: `relevance | date`; `count` 1–100.
 - Возвращает: `arxiv_id`, `title`, `authors`, `published`, `updated`, `primary_category`, `categories`, `abs_url`, `pdf_url`, `comment`, `journal_ref`, `doi`, `summary`, `search_query`, `total_results`.
+
+## Сравнение с популярными open-source веб-поисками
+
+Звёзды и лицензии на GitHub — на 18.12.2026. Все перечисленные проекты хороши по-своему; таблица о *форме* — что нужно запускать и что получает MCP-клиент.
+
+| Проект | Стек / лицензия | Ключи или инфраструктура | Что это | Чем отличается `mcp-open-fast-websearch` |
+|---|---|---|---|---|
+| [SearXNG](https://github.com/searxng/searxng) (~40.6k★) | Python, AGPL-3.0 | Свой инстанс (Docker/Python) или публичный | Метапоиск: веб-UI + JSON API поверх многих движков | Один MIT-бинарник, это MCP-сервер (без Docker и AGPL); плюс рекурсивный поиск по докам, инструменты arXiv/HF/Telegram, локальный реранкер, JS-рендер |
+| [Vane / Perplexica](https://github.com/ItzCrazyKns/Vane) (~38.6k★) | TypeScript, MIT | Docker + SearXNG + ключ LLM/Ollama | AI-движок ответов и ресёрча | LLM не требуется; отдаёт структурированные результаты по MCP, а не синтезированный ответ |
+| [Whoogle](https://github.com/benbusby/whoogle-search) (~11.5k★, archived) | Python, MIT | Свой инстанс | Прокси-UI для выдачи Google | Архивный; один движок; у нас — мультидвижок и нативный MCP |
+| [Firecrawl MCP](https://github.com/firecrawl/firecrawl-mcp-server) (~8.1k★) | JavaScript, MIT | `FIRECRAWL_API_KEY` (облако, кредиты) | MCP-сервер поиска/скрейпинга/краула | Без ключей и локально; поиск, знающий движки документации, вместо общего краула |
+| [Wigolo](https://github.com/KnockOutEZ/wigolo) (~5.7k★) | TypeScript | Node/Docker | Local-first поиск/fetch/crawl/ресёрч для кодинг-агентов | Один Rust-бинарник, без ключей; плюс docs-deep, arXiv, HF, Telegram |
+| [Exa MCP](https://github.com/exa-labs/exa-mcp-server) (~5.3k★) | TypeScript, MIT | `EXA_API_KEY` | Нейропоиск как MCP | Без ключей; бесплатные движки + опциональный локальный реранкер вместо хостингового нейроиндекса |
+| [OpenDeepSearch](https://github.com/sentient-agi/OpenDeepSearch) (~3.8k★) | Python | Ключ Serper или SearXNG; тяжёлые реранкеры | Поисковый reasoning-агент для LLM | Не агент, а инструменты; бесплатные движки; int4-реранкер ~95 МБ |
+| [Tavily MCP](https://github.com/tavily-ai/tavily-mcp) (~2.5k★) | TypeScript, MIT | `TAVILY_API_KEY` | Поисковый MCP-сервер | Без ключей |
+| [AnySearch MCP](https://github.com/anysearch-ai/anysearch-mcp-server) (~2.1k★) | Node | Анонимно (лимиты по IP) или `API_KEY` | Унифицированный поисковый MCP | Без квот по IP; локальные движки, нативные инструменты docs/arXiv/HF |
+| [Open-WebSearch](https://github.com/Aas-ee/open-webSearch) (~1.95k★) | TypeScript, Apache-2.0 | Node/npx или Docker; без ключей | Ближайший по духу: keyless мультидвижковый MCP (Bing/DDG/Brave/Exa/Sogou) + опциональный браузер | Один Rust-бинарник; рекурсивный поиск по докам, arXiv, HF, Telegram, локальный реранкер |
+| [Mwmbl](https://github.com/mwmbl/mwmbl) (~1.9k★) | Python, AGPL-3.0 | Свой краул/индекс | Открытая поисковая система со своим индексом | Используется как opt-in движок, не замена |
+| [duckduckgo-mcp-server](https://github.com/nickclyde/duckduckgo-mcp-server) (~1.6k★) | Python, MIT | Python/uvx | MCP только по DuckDuckGo | Мультидвижок с failover и ещё шесть инструментов |
+| [mcp-searxng](https://github.com/ihor-sokoliuk/mcp-searxng) (~1.4k★) | TypeScript, MIT | Нужен запущенный SearXNG | MCP-обёртка над SearXNG | Инстанс SearXNG не обязателен (его URL можно добавить через `FASTSEARCH_SEARXNG_URL`) |
+
+**В чём мы сильнее:** один бинарник без ключей (не нужны Node, Docker, Python или API-ключи); широта инструментов (рекурсивный поиск по документации, arXiv, Hugging Face, Telegram, Wayback, устойчивый `read_page`); встроенные hedged failover, RRF, ретраи и circuit breaker; опциональный локальный int4-реранкер на CPU или GPU; опциональный JS-рендер; приоритет RU/EN.
+
+**В чём честно слабее:** нет собственного веб-индекса — опираемся на HTML/API бесплатных движков, которые могут меняться и ограничивать частоту; нет LLM-синтеза ответов и research-агента (это задача клиента); проект молодой, сообщество меньше, чем у SearXNG; нет прямого head-to-head замера задержек против проектов выше, потому что большинству из них для запуска нужны Docker/SearXNG, API-ключи или LLM. Сравнение опирается на задокументированные возможности, лицензии, активность репозиториев и собственный набор тестов ниже.
+
+### Тесты и бенчмарки
+
+Замеры на Apple M4 (24 ГБ), Chrome 159, Rust 1.100, 18.12.2026; сетевые задержки зависят от дня и вашего местоположения.
+
+**Набор тестов**
+
+| Набор | Что покрывает | Результат |
+|---|---|---|
+| Юнит-тесты | парсеры (Bing/Brave/DDG/Telegram/arXiv/RSS/JSON-LD), даты, реестр доков, BM25F, платформы документации, RRF, ретраи, rate-gate, режимы браузера, математика/квантование реранкера | 71 (default) · 72 (`browser`) · 91 (`rerank`) · 94 (`vulkan`) · **95** (`rerank,vulkan,browser`) passed; 0 failed |
+| Офлайн MCP E2E | запуск настоящего бинарника: initialize, 9 инструментов со схемами/аннотациями, ошибки валидации | 3/3 passed, ~0.4 с |
+| Live-набор (сеть) | 17 вызовов по всем 9 инструментам: arXiv, docs×5 (FastAPI sitemap, Sphinx, llms.txt, llms-full, Docusaurus), HF, news, read_page, Telegram×2, Wayback, web_search (RU, failover на Brave, Mwmbl, thorough), wiki | **17/17 passed**, ~37–44 с (отдельные таймауты апстримов возможны — набор живой) |
+| Chrome live-тесты (`--features browser`) | контент из JS, гидрация 650 мс + обрезка boilerplate, клиентский редирект | 3/3 passed, ~4 с |
+
+**Задержки (одиночные запросы, типичный прогон)**
+
+| Сценарий | Замер |
+|---|---|
+| `web_search` RU (Bing SERP) | ~1.0–1.1 с |
+| `web_search` failover (Bing отключён → Brave) | ~2.2 с |
+| `web_search` `thorough: true` (все движки + RRF) | ~1.9–3.5 с |
+| `web_search` Mwmbl (opt-in) | ~0.95 с |
+| `docs_search` FastAPI (158 URL из sitemap, 8 страниц, BM25) | ~2.7–3.1 с |
+| `docs_search` Docusaurus (1361 URL из sitemap) | ~3.8 с |
+| `docs_search` Prisma `llms-full.txt` (7354 секции) | ~8.5 с |
+| `telegram_search` (Lyzem, fallback TgramSearch) | ~1.0–1.7 с |
+| `read_page` JS-рендер: готовая страница / SPA (гидрация 150 мс) / DOM 625 КБ | 116 / 273 / 191 мс после прогрева (первый рендер с запуском Chrome ~1.4 с) |
+| BM25F-ранжирование (корпус доков, на запрос) | 7.7 мс |
+
+**Качество ранжирования** (`tools/modelbench`, наборы по 150 запросов)
+
+| Метод | RuBQ top-1 / MRR | MS MARCO EN top-1 / MRR | 10 SERP-сниппетов |
+|---|---|---|---|
+| BM25F (всегда) | 0.393 / 0.592 | 0.260 / 0.472 | — |
+| + `ru-reranker-edge-150m` int4 CPU | 0.813 / 0.888 | 0.487 / 0.662 | 364–381 мс |
+| + `ru-reranker-edge-150m` int4 GPU (Metal) | **0.820 / 0.894** | 0.453 / 0.650 | **195–202 мс** |
+
+Методика: RuBQ (`ai-forever/rubq-reranking`) и MS MARCO (150 англ. запросов) — пары positive/negative пассажей; SERP-батч — топ-10 коротких сниппетов живого `web_search`. Детали и команды воспроизведения: [`tools/modelbench/README.md`](tools/modelbench/README.md).
 
 ## Установка
 
