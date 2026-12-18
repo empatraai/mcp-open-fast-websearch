@@ -7,7 +7,11 @@
 # Environment variables:
 #   VARIANT=full|default   full build with rerank+vulkan+browser (default) or base build
 #   INSTALL_DIR=<dir>      installation directory (default: $HOME/.local/bin)
-#   VERSION=v1.0.0         release tag to install (default: latest)
+#   VERSION=v1.0.2         pin a release tag (default: latest — always the newest release)
+#
+# Re-run this script to upgrade: the default "latest" path uses permanent
+# version-less asset URLs under /releases/latest/download/, so it always installs
+# the newest release without any version bump in the command.
 
 set -eu
 
@@ -39,29 +43,32 @@ case "$arch" in
 esac
 target="${arch_part}-${os_part}"
 
-if [ "$VERSION" = "latest" ]; then
-    VERSION="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" |
-        sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
-    [ -n "$VERSION" ] || fail "could not determine the latest release tag"
-fi
-ver="${VERSION#v}"
-
 case "$VARIANT" in
     full) suffix="-full" ;;
     default) suffix="" ;;
     *) fail "unknown VARIANT '$VARIANT' (use 'full' or 'default')" ;;
 esac
 
-asset="${BIN_NAME}-v${ver}-${target}${suffix}.tar.gz"
-url="https://github.com/$REPO/releases/download/${VERSION}/${asset}"
-sums_url="https://github.com/$REPO/releases/download/${VERSION}/SHA256SUMS.txt"
+# `latest` uses the permanent, version-less asset name via /releases/latest/download
+# (no API call, no rate limit, always the newest release). A pinned VERSION keeps
+# the versioned asset name from that exact release.
+if [ "$VERSION" = "latest" ]; then
+    asset="${BIN_NAME}-${target}${suffix}.tar.gz"
+    release_base="https://github.com/$REPO/releases/latest/download"
+else
+    ver="${VERSION#v}"
+    asset="${BIN_NAME}-v${ver}-${target}${suffix}.tar.gz"
+    release_base="https://github.com/$REPO/releases/download/${VERSION}"
+fi
+url="${release_base}/${asset}"
+sums_url="${release_base}/SHA256SUMS.txt"
 
 tmp="$(mktemp -d 2>/dev/null || mktemp -d -t "${BIN_NAME}.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
 echo "Downloading $asset ..."
 curl -fsSL "$url" -o "$tmp/$asset" ||
-    fail "download failed: $url (check available assets at https://github.com/$REPO/releases/tag/$VERSION)"
+    fail "download failed: $url (available assets: https://github.com/$REPO/releases)"
 
 if curl -fsSL "$sums_url" -o "$tmp/SHA256SUMS.txt" 2>/dev/null; then
     expected="$(awk -v f="$asset" '$2 == f || $2 == "*" f { print $1; exit }' "$tmp/SHA256SUMS.txt")"

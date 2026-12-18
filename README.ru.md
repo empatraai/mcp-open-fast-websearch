@@ -29,17 +29,20 @@
 ## Быстрый старт
 
 ```bash
-# macOS / Linux — установка full-сборки (реранкер + GPU + JS-рендер) в ~/.local/bin
+# macOS / Linux — установка последней full-сборки (реранкер + GPU + JS-рендер) в ~/.local/bin
 curl -fsSL https://raw.githubusercontent.com/empatraai/mcp-open-fast-websearch/main/install.sh | sh
 
+# Windows x64 (PowerShell) — тот же установщик последнего релиза
+# irm https://raw.githubusercontent.com/empatraai/mcp-open-fast-websearch/main/install.ps1 | iex
+
 # Claude Code
-claude mcp add --scope user websearch -- ~/.local/bin/mcp-open-fast-websearch --transport stdio
+claude mcp add --scope user websearch -- "$HOME/.local/bin/mcp-open-fast-websearch" --transport stdio
 
 # OpenAI Codex CLI
-codex mcp add websearch -- ~/.local/bin/mcp-open-fast-websearch --transport stdio
+codex mcp add websearch -- "$HOME/.local/bin/mcp-open-fast-websearch" --transport stdio
 ```
 
-Не нужно вставлять ключи, поднимать Docker, Node или Python. Готовые бинарники для macOS (arm64 / Intel), Linux (x86_64 / arm64) и Windows x64 — в [Релизах](https://github.com/empatraai/mcp-open-fast-websearch/releases); настройка Claude Desktop, Cursor, Windsurf, Cline, Gemini CLI, OpenCode и HTTP-транспорта — в [`docs/CLIENTS.md`](docs/CLIENTS.md).
+Обе однострочные команды используют **постоянные URL** и всегда ставят самый свежий релиз — для обновления просто повторите ту же команду, а команды подключения клиентов не меняются от версии к версии. Не нужно вставлять ключи, поднимать Docker, Node или Python. Прямые постоянные ссылки для всех платформ (macOS arm64/Intel, Linux x86_64/arm64, Windows x64; базовая и full-сборки) — в разделе [Установка](#установка). Настройка Claude Desktop, Cursor, Windsurf, Cline, Gemini CLI, OpenCode и HTTP-транспорта — в [`docs/CLIENTS.md`](docs/CLIENTS.md).
 
 ## Идея
 
@@ -57,7 +60,7 @@ AI-агенты ищут в вебе постоянно, но хорошие п�
 
 | Инструмент | Что делает | Источники (все бесплатные) |
 |---|---|---|
-| `web_search` | Параллельный веб-поиск с дедупликацией, извлечением дат и авто-фильтром свежести для «свежих» запросов; **hedged failover** между движками; `thorough: true` — дождаться всех движков и слить всё RRF; опциональный `rerank: bool` (переранжирование локальным cross-encoder'ом, `--features rerank`) | Bing SERP (HTML) → **Brave Search** (SERP + параллельное разрешение `/go/v1`-ссылок, fallback по breadcrumb) → SearXNG (свой инстанс + публичный fallback) → DuckDuckGo HTML (`primp`) → Mwmbl (opt-in, `FASTSEARCH_MWMBL=1`) |
+| `web_search` | Параллельный веб-поиск с дедупликацией, извлечением дат и авто-фильтром свежести для «свежих» запросов; **hedged failover** между движками; `thorough: true` — дождаться всех движков и слить всё RRF; опциональный `rerank: bool` (переранжирование локальным cross-encoder'ом, `--features rerank`) | Bing SERP (HTML) → **Brave Search** (SERP + параллельное разрешение `/go/v1`-ссылок) → SearXNG (свой инстанс + публичный fallback) → DuckDuckGo HTML (`primp`) → Mwmbl (opt-in, `FASTSEARCH_MWMBL=1`) |
 | `news` | Новости, newest-first, с датами | Google News RSS → fallback Bing News RSS |
 | `wiki` | Энциклопедический поиск | Wikipedia / MediaWiki API (любой язык) |
 | `docs_search` | **Рекурсивный поиск по документации**: находит официальный сайт доков, определяет платформу и ищет внутри; опциональный `rerank: bool` (локальный cross-encoder, `--features rerank`) | реестр доков → discovery (через общий hedged fan-out); MkDocs/Sphinx/mdBook/WordPress/MediaWiki; `llms-full.txt`, `llms.txt`, sitemap (вкл. sitemap index и `robots.txt Sitemap:`), RSS/Atom; fetch страниц + BM25; ограниченный краул; JS-shell страницы дополнительно рендерятся headless Chrome (опц., `--features browser`); `site:`-поиск движками |
@@ -73,12 +76,12 @@ AI-агенты ищут в вебе постоянно, но хорошие п�
 
 - Bing стартует сразу; остальные — через **500 мс** («hedged request»): если Bing успел заполнить окно `count + offset`, более медленные движки **отменяются до похода в сеть** (или на лету) — типичный `web_search` отвечает со скоростью Bing (~0.5–1 с) и не шлёт лишних запросов.
 - Если Bing недоступен, отдал ошибку/капчу, пустую выдачу или меньше результатов, чем нужно, — ожидается Brave (ему дан запас +3 с к `FASTSEARCH_ENGINE_TIMEOUT`: SERP ~2–4 с + разрешение ссылок), затем SearXNG и DDG. Результаты движков сливаются **RRF-слиянием** (reciprocal rank fusion, K=60) с дедупликацией по нормализованному URL: URL, подтверждённый двумя движками, поднимается выше; лучшие результаты следующего движка встают по рангу, а не дописываются в конец; при дубле заполняются недостающие поля (сниппет, дата, source, stats). Когда Bing сразу даёт полное окно, слияние вырождается в его порядок.
-- Любая ошибка/таймаут движка → `engines_failed[name]` и переход к следующему; после ошибки движок на 60 с отключается circuit-breaker’ом; при полной пустоте — публичные инстансы SearXNG.
+- Любая ошибка/таймаут движка → `engines_failed[name]` и переход к следующему; circuit-breaker срабатывает после двух ошибок подряд (базовый cooldown 15 с, растёт ×2 до ×4 при повторных сбоях, затем half-open проба; успех сбрасывает счётчик); при полной пустоте — публичные инстансы SearXNG.
 - **Умные ретраи** (`run_engine` в `server.rs`, политика в `http.rs`): `429` — пауза по `Retry-After` (если сервер его прислал и он ≤ `FASTSEARCH_RETRY_AFTER_MAX_MS`), иначе экспоненциальный backoff с jitter; `5xx` и сетевые/таймаут-ошибки (connection reset, timeout, error sending request) — экспоненциальный backoff с jitter; `403`/капча/DDG `202 anomaly`/parse-ошибки не ретраятся. Пустая выдача поискового движка считается soft-block и ретраится один раз с короткой паузой. Все паузы и повторные попытки укладываются в общий таймаут движка (`FASTSEARCH_ENGINE_TIMEOUT`, у Brave +3 с); исчерпание попыток → в ошибке `(after N retries)`. `FASTSEARCH_RETRY_TRACE=1` логирует ретраи в stderr.
 - Discovery домена документации (`discover_docs_domain`) тоже идёт через этот же hedged fan-out: недоступность Bing больше не отключает поиск официального сайта.
 - `FASTSEARCH_DISABLE_ENGINES=bing` (или `brave,ddg`, …) — диагностика/проверка failover-цепочки.
 
-**Brave Search** (`src/engines/brave.rs`): серверный HTML (`div[data-type="web"]`, 20 карточек на страницу, `tf=pd|pw|pm|py`, `offset=` — номер страницы), дата из `<span class="t-secondary">` («15 декабря 2024 г.», «1 неделю назад») парсится в `published`. Ссылки замаскированы `/go/v1/<token>`; с `Referer` страницы поиска cloak отвечает `302 Location: <target>` за ~0.7–1.6 с — топ-результаты разрешаются параллельно (HTTP/2, 8 одновременно, 2.5 с на токен и 2.8 с на всю пачку, клиент без follow-redirect). Не успевшие токены получают URL, восстановленный из `<cite>`-breadcrumb (локализованные сегменты вроде «база знаний» отбрасываются), а переведённые результаты отдают оригинал через `a.show-original`.
+**Brave Search** (`src/engines/brave.rs`): серверный HTML (`div[data-type="web"]`, 20 карточек на страницу, `tf=pd|pw|pm|py`, `offset=` — номер страницы), дата из `<span class="t-secondary">` («15 декабря 2024 г.», «1 неделю назад») парсится в `published`. Ссылки замаскированы `/go/v1/<token>`; с `Referer` страницы поиска cloak отвечает `302 Location: <target>` за ~0.7–1.6 с — топ-результаты разрешаются параллельно (HTTP/2, 8 одновременно, 2.5 с на токен и 2.8 с на всю пачку, клиент без follow-redirect). Неразрешившиеся токены не подменяются выдуманным URL из семантического `<cite>`-breadcrumb (site › раздел › заголовок страницы): такая карточка отбрасывается; переведённые результаты отдают оригинал через `a.show-original`.
 
 ## Рекурсивный поиск по документации (`docs_search`)
 
@@ -310,20 +313,48 @@ Engines failed: bing: empty SERP (no result cards; possible soft block)
 
 ## Установка
 
-Готовые бинарники публикуются в [Releases](https://github.com/empatraai/mcp-open-fast-websearch/releases) (macOS, Linux, Windows):
+### Готовые бинарники — постоянные ссылки на последний релиз
 
-- `mcp-open-fast-websearch-v<версия>-<target>.tar.gz` (`.zip` для Windows) — базовый бинарник (~19 МБ);
-- `mcp-open-fast-websearch-v<версия>-<target>-full.tar.gz` — все фичи: локальный реранкер (`rerank` + `vulkan`, GPU с CPU-фолбеком) и JS-рендеринг (`browser`).
+В каждом релизе публикуются архивы двух видов:
 
-Быстрая установка (macOS/Linux):
+- **постоянные архивы без версии в имени** — ссылки ниже никогда не меняются: каждый новый релиз публикует файлы с теми же именами, поэтому закладка, скрипт или инструкция продолжают работать без правки версии;
+- **версионированные архивы** (`mcp-open-fast-websearch-v<версия>-<target>[-full].tar.gz`/`.zip`) остаются в каждом GitHub Release для закрепления конкретной версии.
+
+| Платформа | Базовый бинарник (~19 МБ, 9 инструментов) | Full-сборка (+ локальный реранкер, GPU, JS-рендер) |
+|---|---|---|
+| macOS Apple Silicon | [mcp-open-fast-websearch-aarch64-apple-darwin.tar.gz](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-aarch64-apple-darwin.tar.gz) | [mcp-open-fast-websearch-aarch64-apple-darwin-full.tar.gz](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-aarch64-apple-darwin-full.tar.gz) |
+| macOS Intel | [mcp-open-fast-websearch-x86_64-apple-darwin.tar.gz](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-x86_64-apple-darwin.tar.gz) | [mcp-open-fast-websearch-x86_64-apple-darwin-full.tar.gz](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-x86_64-apple-darwin-full.tar.gz) |
+| Linux x86_64 | [mcp-open-fast-websearch-x86_64-unknown-linux-gnu.tar.gz](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-x86_64-unknown-linux-gnu.tar.gz) | [mcp-open-fast-websearch-x86_64-unknown-linux-gnu-full.tar.gz](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-x86_64-unknown-linux-gnu-full.tar.gz) |
+| Linux arm64 | [mcp-open-fast-websearch-aarch64-unknown-linux-gnu.tar.gz](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-aarch64-unknown-linux-gnu.tar.gz) | [mcp-open-fast-websearch-aarch64-unknown-linux-gnu-full.tar.gz](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-aarch64-unknown-linux-gnu-full.tar.gz) |
+| Windows x64 | [mcp-open-fast-websearch-x86_64-pc-windows-msvc.zip](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-x86_64-pc-windows-msvc.zip) | [mcp-open-fast-websearch-x86_64-pc-windows-msvc-full.zip](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-x86_64-pc-windows-msvc-full.zip) |
+
+Контрольные суммы текущего релиза: [SHA256SUMS.txt](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/SHA256SUMS.txt).
+Внутри архива — бинарник `mcp-open-fast-websearch`, `README.md`, `README.ru.md` и `LICENSE`. Пример прямой загрузки:
+
+```bash
+curl -fL -o fastsearch.tar.gz \
+  https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-aarch64-apple-darwin-full.tar.gz
+```
+
+**Установка одной строкой — macOS / Linux** (full-сборка в `~/.local/bin`, с проверкой SHA-256):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/empatraai/mcp-open-fast-websearch/main/install.sh | sh
-# по умолчанию ставится full-вариант в ~/.local/bin
-# VARIANT=default — базовый бинарник, INSTALL_DIR=/usr/local/bin — другой каталог, VERSION=v1.0.0 — конкретная версия
 ```
 
-Внутри архива — бинарник `mcp-open-fast-websearch`, `README.md`, `README.ru.md`, `LICENSE`; контрольные суммы — `SHA256SUMS.txt` в релизе. Для Windows скачайте `.zip`, распакуйте и добавьте каталог в `PATH` (или укажите полный путь в конфиге MCP-клиента).
+**Установка одной строкой — Windows x64** (PowerShell; распаковка в `%USERPROFILE%\.local\bin`, проверка SHA-256, добавление каталога в пользовательский `PATH`):
+
+```powershell
+irm https://raw.githubusercontent.com/empatraai/mcp-open-fast-websearch/main/install.ps1 | iex
+```
+
+Параметры (переменные окружения, оба установщика):
+
+- `VARIANT=default` — базовый бинарник; `VARIANT=full` — full-сборка (по умолчанию)
+- `INSTALL_DIR=/usr/local/bin` — каталог установки (по умолчанию `~/.local/bin`)
+- `VERSION=v1.0.2` — закрепить конкретный релиз вместо `latest`
+
+Установщики идемпотентны и обновляют бинарник на месте: **повторный запуск той же одной строки обновляет до последнего релиза**; проверить версию — `mcp-open-fast-websearch --version`. Режим `latest` скачивает с `/releases/latest/download/…` (имена без версии, без запросов к GitHub API и лимитов).
 
 ## Сборка и запуск
 
@@ -356,32 +387,41 @@ cargo build --release --features "rerank,vulkan,browser"   # full-вариант
 ### Claude Code
 
 ```bash
-# для всех проектов пользователя (user scope), stdio:
-claude mcp add --scope user websearch -- /Users/<you>/.local/bin/mcp-open-fast-websearch --transport stdio
+# установить последний релиз и подключить для всех проектов — одной командой:
+curl -fsSL https://raw.githubusercontent.com/empatraai/mcp-open-fast-websearch/main/install.sh | sh && \
+  claude mcp add --scope user websearch -- "$HOME/.local/bin/mcp-open-fast-websearch" --transport stdio
+
+# уже установлено? просто подключить:
+claude mcp add --scope user websearch -- "$HOME/.local/bin/mcp-open-fast-websearch" --transport stdio
 
 # с опциональными реранкером и JS-рендерингом по умолчанию:
 claude mcp add --scope user --env FASTSEARCH_RERANK=auto --env FASTSEARCH_BROWSER=auto \
-  websearch -- /Users/<you>/.local/bin/mcp-open-fast-websearch --transport stdio
+  websearch -- "$HOME/.local/bin/mcp-open-fast-websearch" --transport stdio
 
 # или для запущенного Streamable HTTP-сервера:
 claude mcp add --transport http --scope user websearch http://127.0.0.1:8383/mcp
 ```
 
-`--scope project` запишет `.mcp.json` в репозиторий; без `--scope` используется локальный scope. Проверка: `claude mcp list` или `/mcp` внутри Claude Code.
+`--scope project` запишет `.mcp.json` в репозиторий; без `--scope` используется локальный scope. Проверка: `claude mcp list` или `/mcp` внутри Claude Code. На Windows замените `"$HOME/.local/bin/mcp-open-fast-websearch"` на `"$env:USERPROFILE\.local\bin\mcp-open-fast-websearch.exe"` (PowerShell) или полный путь к `.exe` в cmd.
 
 ### OpenAI Codex CLI
 
 ```bash
-codex mcp add websearch -- /Users/<you>/.local/bin/mcp-open-fast-websearch --transport stdio
+# установить последний релиз и подключить — одной командой:
+curl -fsSL https://raw.githubusercontent.com/empatraai/mcp-open-fast-websearch/main/install.sh | sh && \
+  codex mcp add websearch -- "$HOME/.local/bin/mcp-open-fast-websearch" --transport stdio
+
+# уже установлено? просто подключить:
+codex mcp add websearch -- "$HOME/.local/bin/mcp-open-fast-websearch" --transport stdio
 
 # с опциональными фичами:
 codex mcp add websearch --env FASTSEARCH_RERANK=auto --env FASTSEARCH_BROWSER=auto \
-  -- /Users/<you>/.local/bin/mcp-open-fast-websearch --transport stdio
+  -- "$HOME/.local/bin/mcp-open-fast-websearch" --transport stdio
 
 codex mcp list
 ```
 
-Или вручную в `~/.codex/config.toml`:
+Или вручную в `~/.codex/config.toml` (замените `/Users/<you>` на свой домашний каталог; на Windows — `C:\\Users\\<you>\\.local\\bin\\mcp-open-fast-websearch.exe`):
 
 ```toml
 [mcp_servers.websearch]
@@ -557,7 +597,7 @@ cargo run --release -- web-cand  # выбор единственной муль�
 
 ## Известные ограничения
 
-- DuckDuckGo HTML-эндпоинт сейчас отвечает `202` (anomaly-челлендж) даже на Chrome-отпечаток `primp` — движок оставлен последним рубежом и честно репортится в `engines_failed`; рабочий второй движок — **Brave Search** (SERP ~2–4 с, поэтому запускается с задержкой и отменяется, если Bing уже дал полную выдачу; ссылки разрешаются через `Referer` → `302`, при неудаче — URL из breadcrumb).
+- DuckDuckGo HTML-эндпоинт сейчас отвечает `202` (anomaly-челлендж) даже на Chrome-отпечаток `primp` — движок оставлен последним рубежом и честно репортится в `engines_failed`; рабочий второй движок — **Brave Search** (SERP ~2–4 с, поэтому запускается с задержкой и отменяется, если Bing уже дал полную выдачу; ссылки разрешаются через `Referer` → `302`; неразрешившиеся карточки отбрасываются, семантические breadcrumb-URL не фабрикуются).
 - Публичные SearXNG-инстансы часто отвечают `429` — используются только как последний fallback при пустой выдаче.
 - arXiv просит ~3 с между запросами — rate-gate это соблюдает.
 - Wayback CDX иногда отвечает «Temporarily Offline»/медленно — таймауты ограничены, ошибка не фатальна.

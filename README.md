@@ -23,17 +23,20 @@
 ## Quick start
 
 ```bash
-# macOS / Linux — installs the full build (rerank + GPU + JS render) into ~/.local/bin
+# macOS / Linux — installs the latest full build (rerank + GPU + JS render) into ~/.local/bin
 curl -fsSL https://raw.githubusercontent.com/empatraai/mcp-open-fast-websearch/main/install.sh | sh
 
+# Windows x64 (PowerShell) — same installer for the latest release
+# irm https://raw.githubusercontent.com/empatraai/mcp-open-fast-websearch/main/install.ps1 | iex
+
 # Claude Code
-claude mcp add --scope user websearch -- ~/.local/bin/mcp-open-fast-websearch --transport stdio
+claude mcp add --scope user websearch -- "$HOME/.local/bin/mcp-open-fast-websearch" --transport stdio
 
 # OpenAI Codex CLI
-codex mcp add websearch -- ~/.local/bin/mcp-open-fast-websearch --transport stdio
+codex mcp add websearch -- "$HOME/.local/bin/mcp-open-fast-websearch" --transport stdio
 ```
 
-No keys to paste, no Docker, no Node, no Python. Prebuilt binaries for macOS (arm64 / Intel), Linux (x86_64 / arm64) and Windows x64 are on [Releases](https://github.com/empatraai/mcp-open-fast-websearch/releases); setups for Claude Desktop, Cursor, Windsurf, Cline, Gemini CLI, OpenCode and the HTTP transport are in [`docs/CLIENTS.md`](docs/CLIENTS.md).
+Both one-liners use **permanent URLs** and always install the newest release — re-run the same command to upgrade, the client commands never change. No keys to paste, no Docker, no Node, no Python. Direct permanent download links for every platform (macOS arm64/Intel, Linux x86_64/arm64, Windows x64; base and full builds) are in [Installation](#installation) below. Setups for Claude Desktop, Cursor, Windsurf, Cline, Gemini CLI, OpenCode and the HTTP transport are in [`docs/CLIENTS.md`](docs/CLIENTS.md).
 
 ## The idea
 
@@ -215,32 +218,55 @@ Method notes: RuBQ (`ai-forever/rubq-reranking`) and MS MARCO (150 EN queries) u
 
 ## Installation
 
-### Prebuilt binaries (recommended)
+### Prebuilt binaries — permanent links to the latest release
 
-Ready-to-run binaries are attached to every [Release](https://github.com/empatraai/mcp-open-fast-websearch/releases) for macOS, Linux and Windows:
+Every release ships two kinds of archives:
 
-| Asset | Contents |
-|---|---|
-| `mcp-open-fast-websearch-v<version>-<target>.tar.gz` (`.zip` on Windows) | Base binary (~19 MB): all 9 tools, no extra dependencies |
-| `mcp-open-fast-websearch-v<version>-<target>-full.tar.gz` | Full build: adds `rerank` + `vulkan` (local cross-encoder, CPU fallback) and `browser` (headless-Chrome JS rendering). GPU works on Metal/Vulkan/DX12 when available and falls back to CPU automatically |
+- **Permanent, version-less archives** — the URLs below never change: each new
+  release publishes assets with the same names, so a bookmark, script or
+  install instruction keeps working without a version bump;
+- **versioned archives** (`mcp-open-fast-websearch-v<version>-<target>[-full].tar.gz`/`.zip`)
+  stay attached to each GitHub Release for pinning or reproducible installs.
 
-Each archive contains the `mcp-open-fast-websearch` binary, `README.md`, `README.ru.md` and `LICENSE`. `SHA256SUMS.txt` is attached to the release.
+| Platform | Base build (~19 MB, 9 tools) | Full build (+ local reranker, GPU, JS render) |
+|---|---|---|
+| macOS Apple Silicon | [mcp-open-fast-websearch-aarch64-apple-darwin.tar.gz](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-aarch64-apple-darwin.tar.gz) | [mcp-open-fast-websearch-aarch64-apple-darwin-full.tar.gz](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-aarch64-apple-darwin-full.tar.gz) |
+| macOS Intel | [mcp-open-fast-websearch-x86_64-apple-darwin.tar.gz](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-x86_64-apple-darwin.tar.gz) | [mcp-open-fast-websearch-x86_64-apple-darwin-full.tar.gz](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-x86_64-apple-darwin-full.tar.gz) |
+| Linux x86_64 | [mcp-open-fast-websearch-x86_64-unknown-linux-gnu.tar.gz](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-x86_64-unknown-linux-gnu.tar.gz) | [mcp-open-fast-websearch-x86_64-unknown-linux-gnu-full.tar.gz](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-x86_64-unknown-linux-gnu-full.tar.gz) |
+| Linux arm64 | [mcp-open-fast-websearch-aarch64-unknown-linux-gnu.tar.gz](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-aarch64-unknown-linux-gnu.tar.gz) | [mcp-open-fast-websearch-aarch64-unknown-linux-gnu-full.tar.gz](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-aarch64-unknown-linux-gnu-full.tar.gz) |
+| Windows x64 | [mcp-open-fast-websearch-x86_64-pc-windows-msvc.zip](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-x86_64-pc-windows-msvc.zip) | [mcp-open-fast-websearch-x86_64-pc-windows-msvc-full.zip](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-x86_64-pc-windows-msvc-full.zip) |
 
-**One-line install (macOS / Linux):**
+Checksums for the current release: [SHA256SUMS.txt](https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/SHA256SUMS.txt).
+Each archive contains the `mcp-open-fast-websearch` binary, `README.md`,
+`README.ru.md` and `LICENSE`. A direct download example:
+
+```bash
+curl -fL -o fastsearch.tar.gz \
+  https://github.com/empatraai/mcp-open-fast-websearch/releases/latest/download/mcp-open-fast-websearch-aarch64-apple-darwin-full.tar.gz
+```
+
+**One-line install — macOS / Linux** (full build into `~/.local/bin`, SHA-256 verified):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/empatraai/mcp-open-fast-websearch/main/install.sh | sh
 ```
 
-By default the script installs the `full` build into `~/.local/bin`. Options (environment variables):
+**One-line install — Windows x64** (PowerShell; extracts to `%USERPROFILE%\.local\bin`, verifies SHA-256, adds the directory to your user `PATH`):
 
-- `VARIANT=default` — install the base binary; `VARIANT=full` — install the full build (default)
-- `INSTALL_DIR=/usr/local/bin` — install directory
-- `VERSION=v1.0.0` — pin a specific release
+```powershell
+irm https://raw.githubusercontent.com/empatraai/mcp-open-fast-websearch/main/install.ps1 | iex
+```
 
-**Windows:** download the `.zip` for `x86_64-pc-windows-msvc`, extract it and add the folder to `PATH` (or use the full path to `mcp-open-fast-websearch.exe` in your MCP client config).
+Options (environment variables, both installers):
 
-**Manual install (any platform):** download the archive for your OS/architecture from [Releases](https://github.com/empatraai/mcp-open-fast-websearch/releases), extract it and put `mcp-open-fast-websearch` somewhere on your `PATH`.
+- `VARIANT=default` — base binary; `VARIANT=full` — full build (default)
+- `INSTALL_DIR=/usr/local/bin` — install directory (default `~/.local/bin`)
+- `VERSION=v1.0.2` — pin a specific release instead of `latest`
+
+The installers are idempotent and upgrade in place: **re-run the same one-liner
+to get the newest release**, then check `mcp-open-fast-websearch --version`.
+The default `latest` path downloads from `/releases/latest/download/…`
+(version-less asset names, no GitHub API call, no rate limit).
 
 ### Build from source
 
@@ -268,32 +294,41 @@ The server works with any MCP-compatible client. Complete copy-paste setups for 
 ### Claude Code
 
 ```bash
-# user-wide (all projects), stdio:
-claude mcp add --scope user websearch -- /Users/<you>/.local/bin/mcp-open-fast-websearch --transport stdio
+# install the latest release, then register it for all projects — one command:
+curl -fsSL https://raw.githubusercontent.com/empatraai/mcp-open-fast-websearch/main/install.sh | sh && \
+  claude mcp add --scope user websearch -- "$HOME/.local/bin/mcp-open-fast-websearch" --transport stdio
+
+# already installed? just register:
+claude mcp add --scope user websearch -- "$HOME/.local/bin/mcp-open-fast-websearch" --transport stdio
 
 # with the optional reranker + JS rendering enabled by default:
 claude mcp add --scope user --env FASTSEARCH_RERANK=auto --env FASTSEARCH_BROWSER=auto \
-  websearch -- /Users/<you>/.local/bin/mcp-open-fast-websearch --transport stdio
+  websearch -- "$HOME/.local/bin/mcp-open-fast-websearch" --transport stdio
 
 # or a running Streamable HTTP server instead:
 claude mcp add --transport http --scope user websearch http://127.0.0.1:8383/mcp
 ```
 
-Use `--scope project` to write `.mcp.json` into a repository, or omit `--scope` for the default local scope. Check with `claude mcp list` or `/mcp` inside Claude Code.
+Use `--scope project` to write `.mcp.json` into a repository, or omit `--scope` for the default local scope. Check with `claude mcp list` or `/mcp` inside Claude Code. On Windows, replace `"$HOME/.local/bin/mcp-open-fast-websearch"` with `"$env:USERPROFILE\.local\bin\mcp-open-fast-websearch.exe"` (PowerShell) or the absolute `.exe` path in cmd.
 
 ### OpenAI Codex CLI
 
 ```bash
-codex mcp add websearch -- /Users/<you>/.local/bin/mcp-open-fast-websearch --transport stdio
+# install the latest release, then register — one command:
+curl -fsSL https://raw.githubusercontent.com/empatraai/mcp-open-fast-websearch/main/install.sh | sh && \
+  codex mcp add websearch -- "$HOME/.local/bin/mcp-open-fast-websearch" --transport stdio
+
+# already installed? just register:
+codex mcp add websearch -- "$HOME/.local/bin/mcp-open-fast-websearch" --transport stdio
 
 # with the optional features:
 codex mcp add websearch --env FASTSEARCH_RERANK=auto --env FASTSEARCH_BROWSER=auto \
-  -- /Users/<you>/.local/bin/mcp-open-fast-websearch --transport stdio
+  -- "$HOME/.local/bin/mcp-open-fast-websearch" --transport stdio
 
 codex mcp list
 ```
 
-Or edit `~/.codex/config.toml` directly:
+Or edit `~/.codex/config.toml` directly (replace `/Users/<you>` with your home directory; on Windows use `C:\\Users\\<you>\\.local\\bin\\mcp-open-fast-websearch.exe`):
 
 ```toml
 [mcp_servers.websearch]
@@ -340,7 +375,7 @@ Engine priority: **Bing → Brave → SearXNG (if configured) → DuckDuckGo →
 
 - Bing starts immediately; the others are **hedged after 500 ms** (if Bing has already filled the requested window, slower engines are cancelled before hitting the network). A typical `web_search` answers at Bing speed (~0.5–1 s) without extra requests.
 - Missing/blocked engines are skipped automatically; results are merged with **reciprocal rank fusion** (K=60) and de-duplicated by normalized URL, so a URL confirmed by several engines rises and missing fields are filled from duplicates.
-- Per-engine **rate gates**, **circuit breakers** (60 s after failure), and **smart retries**: HTTP 429 honours `Retry-After` (up to `FASTSEARCH_RETRY_AFTER_MAX_MS`), 5xx and transient network errors use exponential backoff with jitter, other 4xx/captcha responses are not retried; an empty SERP gets one retry.
+- Per-engine **rate gates**, **circuit breakers** (trip after 2 consecutive failures; 15 s base cooldown that doubles on repeated failures up to 4×; half-open probe after expiry; success resets), and **smart retries**: HTTP 429 honours `Retry-After` (up to `FASTSEARCH_RETRY_AFTER_MAX_MS`), 5xx and transient network errors use exponential backoff with jitter, other 4xx/captcha responses are not retried; an empty SERP gets one retry.
 - `thorough: true` waits for every enabled engine and fuses all result lists (slower, higher recall).
 
 **Dates and freshness** (`src/dates.rs`): dates are extracted from snippets and URLs, relative Russian/English dates are parsed, and freshness-sensitive queries automatically get engines' time filters. A year mentioned in the query only activates a freshness filter if it is the current/next/previous year.

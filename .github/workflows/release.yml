@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build and attach assets to (e.g. v1.0.0)"
+        description: "Release tag to build and attach assets to (e.g. v1.0.2)"
         required: true
         type: string
 
@@ -79,14 +79,20 @@ jobs:
             SUFFIX=""
             if [ "$variant" = "full" ]; then SUFFIX="-full"; fi
             NAME="mcp-open-fast-websearch-v${VERSION}-${TARGET}${SUFFIX}"
+            # Permanent (version-less) alias: /releases/latest/download/<ALIAS>
+            # always resolves to the newest release, so install instructions and
+            # badges never need a version bump.
+            ALIAS="mcp-open-fast-websearch-${TARGET}${SUFFIX}"
             rm -rf "dist/${NAME}"
             mkdir -p "dist/${NAME}"
             cp staging/${variant}/mcp-open-fast-websearch* "dist/${NAME}/"
             cp README.md README.ru.md LICENSE "dist/${NAME}/"
             if [ "${{ runner.os }}" = "Windows" ]; then
               powershell -NoProfile -Command "Compress-Archive -Path 'dist/${NAME}' -DestinationPath 'dist/${NAME}.zip' -Force"
+              cp "dist/${NAME}.zip" "dist/${ALIAS}.zip"
             else
               tar -czf "dist/${NAME}.tar.gz" -C dist "${NAME}"
+              cp "dist/${NAME}.tar.gz" "dist/${ALIAS}.tar.gz"
             fi
             rm -rf "dist/${NAME}"
           done
