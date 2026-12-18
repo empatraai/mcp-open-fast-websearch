@@ -574,6 +574,8 @@ The `tools/modelbench` crate holds the standalone model research (rerankers, emb
 
 Issues and pull requests are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md). Security reports: [`SECURITY.md`](SECURITY.md). Release notes: [`CHANGELOG.md`](CHANGELOG.md).
 
+**AI agents** working in this repository: start with [`AGENTS.md`](AGENTS.md) — it explains the project map, build/test commands, how to install and connect the server to MCP clients on your own, the change recipes and the rules that must not be broken.
+
 ## Support the project
 
 If this server saves you an API bill or a few browser tabs:
